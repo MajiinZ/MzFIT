@@ -2,6 +2,8 @@ package com.mlpt.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
@@ -18,6 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.mlpt.feature.training.PoseSessionView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -45,6 +50,12 @@ fun PoseDetectionScreen() {
     var detail by remember { mutableStateOf<PoseSessionLog?>(null) }
     var detailError by remember { mutableStateOf(false) }
     val running = state.current?.status == "active"
+    val activity = remember(context) { generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull() }
+    DisposableEffect(running, activity) {
+        val previous = activity?.requestedOrientation
+        if (running) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        onDispose { if (running && previous != null) activity?.requestedOrientation = previous }
+    }
     LaunchedEffect(running) { if (running) while (true) { delay(500); recorder.checkTrackingFreshness() } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         denied = !granted
@@ -71,14 +82,13 @@ fun PoseDetectionScreen() {
         OutlinedButton(onClick = recorder::retryStorage) { Text(if (state.ready) "Retry save" else "Retry loading") }
     }
     if (running) {
-        PoseFeedbackPanel(state.feedback, state.lastRep, exercise)
-        key(front) { LivePoseCamera(front, { cameraStatus = it }, recorder::onFrame, recorder::resetTracking, state.feedback.quality) }
-        Text(cameraStatus, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { recorder.stop() }) { Text("Stop & save log") }
-            OutlinedButton(onClick = { recorder.resetTracking(); front = !front }) { Text("Switch camera") }
+        Dialog(onDismissRequest = { recorder.stop(interrupted = true) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = BrandNavy) {
+                PoseSessionView(exercise, state.feedback, cameraStatus,
+                    onStop = { recorder.stop() }, onSwitch = { recorder.resetTracking(); front = !front }, onReset = recorder::resetTracking, lastRep = state.lastRep,
+                    camera = { modifier -> key(front) { LivePoseCamera(exercise, front, { cameraStatus = it }, recorder::onFrame, recorder::resetTracking, state.feedback.quality, modifier) } })
+            }
         }
-        Text("Logs include rep angles, feedback and visibility samples. Camera images and full landmark coordinates are not saved or uploaded.", style = MaterialTheme.typography.bodySmall, color = SecondaryText)
     } else {
         Row {
             Checkbox(checked = confirmed, onCheckedChange = { confirmed = it })

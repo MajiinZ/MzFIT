@@ -7,7 +7,7 @@ enum class PoseExercise(val key: String, val label: String, val instructions: St
     PushUp("push_up", "Push-up", "Place the camera side-on near floor level. Keep your shoulder, elbow, wrist, hip and ankle in view. Standard full-body push-ups only.", "Elbow movement range and shoulder–hip–ankle alignment"),
     Curl("biceps_curl", "Biceps curl", "Stand side-on to a steady camera. Keep your shoulder, elbow, wrist and hip visible. Track one arm per session.", "Elbow movement range, upper-arm drift and trunk sway"),
 }
-enum class PoseJoint { LeftShoulder, RightShoulder, LeftElbow, RightElbow, LeftWrist, RightWrist, LeftHip, RightHip, LeftKnee, RightKnee, LeftAnkle, RightAnkle }
+enum class PoseJoint { LeftShoulder, RightShoulder, LeftElbow, RightElbow, LeftWrist, RightWrist, LeftHip, RightHip, LeftKnee, RightKnee, LeftAnkle, RightAnkle, LeftHeel, RightHeel, LeftFoot, RightFoot }
 data class PosePoint(val x: Float, val y: Float, val confidence: Float)
 data class CoachingFrame(val timeMs: Long, val width: Float, val height: Float, val points: Map<PoseJoint, PosePoint>)
 enum class PoseQuality { Setup, NotVisible, CameraAngle, WithinChecks, Adjust }
@@ -44,7 +44,7 @@ data class PoseAssessment(
 )
 data class PoseSessionLog(
     val id: String, val exerciseKey: String, val exerciseName: String, val startedAt: Long,
-    val endedAt: Long? = null, val status: String = "active", val algorithmVersion: String = "angle-checks-v1",
+    val endedAt: Long? = null, val status: String = "active", val algorithmVersion: String = "angle-checks-v2",
     val analyzedSamples: Int = 0, val usableSamples: Int = 0,
     val reps: List<PoseRep> = emptyList(), val observations: List<PoseObservation> = emptyList(),
 ) {
@@ -67,6 +67,7 @@ fun jointAngle(a: PosePoint, b: PosePoint, c: PosePoint): Float? {
 
 /** Transparent prototype angle rules, not a trained or clinically validated form classifier. */
 class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: Long) {
+    private val recentAngles = ArrayDeque<Float>()
     private var phase = PosePhase.FindStart
     private var side: Boolean? = null // true = left; locked until tracking resets
     private var lastTime: Long? = null
@@ -83,7 +84,7 @@ class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: L
     var assessment = PoseAssessment(); private set
 
     fun resetTracking() {
-        phase = PosePhase.FindStart; side = null; band = ""; bandSamples = 0
+        phase = PosePhase.FindStart; side = null; band = ""; bandSamples = 0; recentAngles.clear()
         attemptCues.clear(); targetReached = false
         assessment = assessment.copy(quality = PoseQuality.NotVisible, phase = phase,
             cues = listOf(PoseCue.TrackingReset), angle = null, secondary = null, confidence = null, newRep = null)
@@ -118,12 +119,18 @@ class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: L
         val torso = hypot(shoulder.x - hip.x, shoulder.y - hip.y)
         if (torso < frame.height * 0.05f) return unavailable(PoseQuality.NotVisible, PoseCue.Visibility)
         val other = frame.points[joints(!left)[0]]
-        if (visible(other) && abs(shoulder.x - other!!.x) / torso > 0.65f) return unavailable(PoseQuality.CameraAngle, PoseCue.SideView)
+        val otherHip = frame.points[joints(!left)[3]]
+        val broadShoulders = visible(other) && abs(shoulder.x - other!!.x) / torso > 0.4f
+        val broadHips = visible(otherHip) && abs(hip.x - otherHip!!.x) / torso > 0.35f
+        if (broadShoulders || broadHips) return unavailable(PoseQuality.CameraAngle, PoseCue.SideView)
         val lean = (atan2((shoulder.x - hip.x).toDouble(), (hip.y - shoulder.y).toDouble()) * 180 / PI).toFloat()
-        val primary = when (exercise) {
+        val rawPrimary = when (exercise) {
             PoseExercise.Squat -> jointAngle(hip, point(4), point(5))
             else -> jointAngle(shoulder, point(1), point(2))
         } ?: return unavailable(PoseQuality.NotVisible, PoseCue.Visibility)
+        recentAngles.addLast(rawPrimary)
+        if (recentAngles.size > 3) recentAngles.removeFirst()
+        val primary = recentAngles.sorted()[recentAngles.size / 2]
         val secondary = when (exercise) {
             PoseExercise.Squat -> abs(lean)
             PoseExercise.PushUp -> jointAngle(shoulder, hip, point(5)) ?: return unavailable(PoseQuality.NotVisible, PoseCue.Visibility)
@@ -148,7 +155,7 @@ class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: L
         var newRep: PoseRep? = null
         if (phase == PosePhase.FindStart && band == "start" && stable) {
             phase = PosePhase.Ready; side = left; baselineLean = lean
-        } else if (phase == PosePhase.Ready && primary < startThreshold - 15f) {
+        } else if (phase == PosePhase.Ready && primary < startThreshold - 15f && stable) {
             phase = PosePhase.Moving; attemptStart = frame.timeMs; targetReached = false; attemptCues.clear()
             minAngle = primary; maxAngle = primary; minSecondary = secondary; maxSecondary = secondary
         }

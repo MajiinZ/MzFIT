@@ -105,4 +105,39 @@ class PoseCoachTest {
         assertEquals(1,repeated.fullReps)
         assertNull(repeated.newRep)
     }
+    @Test fun oneMidRangeGlitchCannotStartAPartialAttempt() {
+        val run = Run(PoseCoach(PoseExercise.Squat, 0))
+        run.feed(squat(170f), 8)
+        run.feed(squat(130f), 1)
+        run.feed(squat(170f), 8)
+        assertEquals(0, run.coach.assessment.fullReps)
+        assertEquals(0, run.coach.assessment.partialAttempts)
+        assertTrue(run.reps.isEmpty())
+    }
+    @Test fun resetDuringMovementPreservesCountsButRequiresANewStableStart() {
+        val run = Run(PoseCoach(PoseExercise.Squat, 0))
+        run.feed(squat(170f)); run.feed(squat(135f)); run.feed(squat(90f)); run.feed(squat(135f)); run.feed(squat(170f))
+        assertEquals(1, run.coach.assessment.fullReps)
+        run.feed(squat(135f)); run.coach.resetTracking()
+        run.feed(squat(90f)); run.feed(squat(170f))
+        assertEquals(1, run.coach.assessment.fullReps)
+        assertEquals(0, run.coach.assessment.partialAttempts)
+        run.feed(squat(135f)); run.feed(squat(90f)); run.feed(squat(135f)); run.feed(squat(170f))
+        assertEquals(2, run.coach.assessment.fullReps)
+    }
+    @Test fun moderatelyFrontalShoulderOrHipSeparationCannotReportReady() {
+        val normal = squat(170f)
+        val shoulder = normal.getValue(PoseJoint.LeftShoulder)
+        val hip = normal.getValue(PoseJoint.LeftHip)
+        listOf(
+            normal + (PoseJoint.RightShoulder to point(shoulder.x + 110f, shoulder.y)),
+            normal + (PoseJoint.RightHip to point(hip.x + 90f, hip.y)),
+        ).forEach { frontal ->
+            val run = Run(PoseCoach(PoseExercise.Squat, 0))
+            run.feed(frontal, 10)
+            assertEquals(PoseQuality.CameraAngle, run.coach.assessment.quality)
+            assertEquals(PosePhase.FindStart, run.coach.assessment.phase)
+            assertEquals(0, run.coach.assessment.fullReps)
+        }
+    }
 }

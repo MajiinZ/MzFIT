@@ -1,6 +1,7 @@
 package com.mlpt.feature.training
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -10,11 +11,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,7 +35,7 @@ fun MuscleExplorer(onBrowseWorkouts: (String) -> Unit) {
         allLifts = false
         if (regions.none { it.muscle == group }) back = !back
     }
-    Text("Find your focus.", style = MaterialTheme.typography.headlineLarge, color = Ink)
+    Text("Your muscle atlas.", style = MaterialTheme.typography.headlineLarge, color = Ink)
     Text("Tap a muscle to discover exercises that train it. Open any main lift for an animated movement guide.", color = SecondaryText)
     Surface(color = CardSurface, shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -51,7 +49,13 @@ fun MuscleExplorer(onBrowseWorkouts: (String) -> Unit) {
                 }
             }
             MuscleDiagram(back, selected, ::select)
-            Text("Selected: ${selected.label}", color = PerformanceBlue, style = MaterialTheme.typography.titleMedium)
+            Surface(color = SoftBlue, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${if (back) "POSTERIOR" else "ANTERIOR"} VIEW · SELECTED MUSCLE", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                    Text(selected.label, color = PerformanceBlue, style = MaterialTheme.typography.titleLarge)
+                    Text("Highlighted in green · Tap another area to explore", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             Text("Or choose a muscle below", style = MaterialTheme.typography.labelMedium, color = SecondaryText)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuscleGroup.entries.forEach { muscle ->
@@ -117,8 +121,8 @@ private fun ExerciseGuideCard(guide: ExerciseGuide, selected: MuscleGroup?, onCl
 
 @Composable
 internal fun MuscleDiagram(back: Boolean, selected: MuscleGroup, onSelect: (MuscleGroup) -> Unit) {
-    val regions = remember(back) { muscleRegions(back) }
-    Canvas(Modifier.fillMaxWidth().height(360.dp)
+    Canvas(Modifier.fillMaxWidth().height(400.dp)
+        .background(Brush.verticalGradient(listOf(AppBackground, CardSurface)), RoundedCornerShape(20.dp))
         .semantics { contentDescription = "${if (back) "Back" else "Front"} muscle map. ${selected.label} selected. Equivalent muscle selection buttons are below the map." }
         .pointerInput(back) {
             detectTapGestures { tap ->
@@ -131,27 +135,7 @@ internal fun MuscleDiagram(back: Boolean, selected: MuscleGroup, onSelect: (Musc
         val ratio = minOf(size.width / 300f, size.height / 460f)
         translate((size.width - 300f * ratio) / 2, (size.height - 460f * ratio) / 2) {
             scale(ratio, ratio, Offset.Zero) {
-                fun polygon(vararg coords: Float): Path = Path().apply {
-                    moveTo(coords[0], coords[1]); coords.toList().chunked(2).drop(1).forEach { lineTo(it[0], it[1]) }; close()
-                }
-                drawOval(Divider, Offset(132f, 21f), Size(36f, 45f))
-                drawRoundRect(Divider, Offset(139f, 59f), Size(22f, 22f), CornerRadius(5f))
-                drawPath(polygon(126f, 77f, 150f, 70f, 174f, 77f, 183f, 112f, 181f, 157f, 173f, 186f, 185f, 221f, 150f, 239f, 115f, 221f, 127f, 186f, 119f, 157f, 117f, 112f), Divider)
-                val leftArm = polygon(109f, 79f, 124f, 89f, 116f, 134f, 107f, 160f, 93f, 188f, 83f, 215f, 72f, 221f, 66f, 212f, 76f, 181f, 88f, 150f, 91f, 111f, 96f, 91f)
-                drawPath(leftArm, Divider)
-                scale(-1f, 1f, Offset(150f, 230f)) { drawPath(leftArm, Divider) }
-                val leftLeg = polygon(118f, 213f, 149f, 225f, 146f, 288f, 144f, 324f, 146f, 359f, 138f, 405f, 140f, 429f, 125f, 438f, 109f, 435f, 116f, 421f, 118f, 401f, 111f, 365f, 117f, 324f, 110f, 286f, 110f, 251f)
-                drawPath(leftLeg, Divider)
-                scale(-1f, 1f, Offset(150f, 230f)) { drawPath(leftLeg, Divider) }
-                regions.forEach { region ->
-                    val path = Path().apply { moveTo(region.points.first().x, region.points.first().y); region.points.drop(1).forEach { lineTo(it.x, it.y) }; close() }
-                    drawPath(path, if (region.muscle == selected) PerformanceBlue else HeroAccent.copy(alpha = 0.55f))
-                    drawPath(path, CardSurface, style = Stroke(1.8f))
-                }
-                if (!back) {
-                    listOf(150f, 164f, 178f).forEach { y -> drawLine(CardSurface, Offset(139f, y), Offset(161f, y), 1.8f) }
-                    drawLine(CardSurface, Offset(150f, 135f), Offset(150f, 189f), 1.8f)
-                }
+                drawMuscleAtlas(back, selected)
             }
         }
     }

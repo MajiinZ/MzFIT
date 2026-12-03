@@ -9,6 +9,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.Modifier
@@ -58,6 +60,22 @@ class MuscleUiTest {
             TrainingTheme { Column(Modifier.fillMaxSize().background(AppBackground).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) { MuscleExplorer {} } }
         }
         try { File(directory, "muscle-explorer.png").writeBytes(explorer.png()) } finally { explorer.close() }
+        val atlas = ImageComposeScene(680, 1040) {
+            TrainingTheme {
+                Column(Modifier.background(CardSurface)) {
+                    listOf(false, true).forEach { back ->
+                        Row {
+                            listOf(if (back) MuscleGroup.UpperBack else MuscleGroup.Chest, if (back) MuscleGroup.Lats else MuscleGroup.Quads).forEach { selected ->
+                                Canvas(Modifier.size(340.dp, 520.dp)) {
+                                    translate(20f, 20f) { scale(1f, 1f, Offset.Zero) { drawMuscleAtlas(back, selected) } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        try { File(directory, "muscle-atlas-review.png").writeBytes(atlas.png()) } finally { atlas.close() }
         LiftMotion.entries.chunked(4).forEachIndexed { page, motions ->
             val scene = ImageComposeScene(680, 1320) {
                 TrainingTheme {

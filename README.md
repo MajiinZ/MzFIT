@@ -7,7 +7,7 @@
     <img alt="Kotlin 2.1.21" src="https://img.shields.io/badge/Kotlin-2.1.21-7F52FF?logo=kotlin&amp;logoColor=white" />
     <img alt="Compose Multiplatform 1.8.0" src="https://img.shields.io/badge/Compose_Multiplatform-1.8.0-4285F4" />
     <img alt="Android API 26 and above" src="https://img.shields.io/badge/Android-API_26%2B-0E713C?logo=android&amp;logoColor=white" />
-    <img alt="Development preview 0.9.0" src="https://img.shields.io/badge/Preview-0.9.0-02021D" />
+    <img alt="Development preview 0.9.2" src="https://img.shields.io/badge/Preview-0.9.2-02021D" />
   </p>
   <p><a href="#features">Features</a> · <a href="#ui-previews">UI previews</a> · <a href="#getting-started">Getting started</a> · <a href="#architecture">Architecture</a> · <a href="#testing">Testing</a></p>
 </div>
@@ -40,6 +40,7 @@ The current version is a development preview. It has been built and tested on An
 - **Interactive muscle map:** front/back views with 12 selectable muscle groups and primary/supporting exercise matches.
 - **Exercise education:** 33 guides covering equipment, target muscles, and movement cues.
 - **Animated lifts:** eight original 2D demonstrations with playback, half speed, reset, and scrubbing.
+- **Focused live camera:** full-window portrait/landscape coaching, confidence-filtered overlays and clearer rep-phase feedback; see the [0.9.2 corrections](docs/RELEASE_0_9_2.md).
 - **Experimental pose coaching:** CameraX and Google ML Kit provide live landmarks, rep counting, and tracked-angle feedback for bodyweight squats, standard push-ups, and biceps curls.
 
 ### Review your progress
@@ -151,7 +152,7 @@ Pose coaching uses **experimental 2D angle heuristics**, not a validated assessm
 
 ## Testing
 
-The Android **0.9.0** validation completed on **December 3, 2026**, with **79 automated tests passing**: 53 shared/JVM tests and 26 Android instrumentation tests. The guided routine UI and 150% font-size navigation were also checked on the emulator. See the [release evidence](docs/RELEASE_0_9.md).
+The Android **0.9.2** validation completed on **December 3, 2026**, with **90 automated tests passing**: 64 shared/JVM tests and 26 Android instrumentation tests. The guided routine UI and 150% font-size navigation were also checked on the emulator. See the [latest release evidence](docs/RELEASE_0_9_2.md).
 
 ```sh
 # Shared behavior and UI tests
