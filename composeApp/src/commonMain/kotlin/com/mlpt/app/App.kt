@@ -47,6 +47,7 @@ fun App(
             gesturesEnabled = drawer.isOpen,
             drawerContent = {
                 ModalDrawerSheet(drawerContainerColor = CardSurface) {
+                    Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("MzFit", style = MaterialTheme.typography.headlineLarge, color = Ink)
                         Text("YOUR PERSONAL TRAINING SPACE", style = MaterialTheme.typography.labelSmall, color = SecondaryText)
@@ -59,8 +60,9 @@ fun App(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         )
                     }
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(16.dp))
                     Text("A little stronger. Every single day.", Modifier.padding(24.dp), color = Ink)
+                    }
                 }
             },
         ) {

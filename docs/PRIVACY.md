@@ -1,6 +1,6 @@
 # MzFit privacy policy
 
-Updated November 23, 2026 · Version 0.8.0
+Updated December 3, 2026 · Version 0.9.0
 
 ## Your training data
 
@@ -16,7 +16,7 @@ Google ML Kit can collect device and app information, installation identifiers, 
 
 ## Exports, retention and removal
 
-Training tools lets you export your history to a file you choose. That file contains personal workout information; protect it and share it only intentionally. Local records remain until you clear MzFit storage in Android settings or uninstall the app. Android backup is disabled. Exported files and copies you share remain outside the app and must be deleted separately. Clearing storage cannot remove diagnostic data already handled by Google under its own policies.
+Training tools lets you export your history to a file you choose. Routine export includes exercise targets and routine notes, but excludes your schedule and workout history. Imported routines are validated on the device and shown for review before saving. That file contains personal workout information; protect it and share it only intentionally. Local records remain until you clear MzFit storage in Android settings or uninstall the app. Android backup is disabled. Exported files and copies you share remain outside the app and must be deleted separately. Clearing storage cannot remove diagnostic data already handled by Google under its own policies.
 
 ## Exercise safety
 
@@ -24,6 +24,6 @@ MzFit supports general fitness and is not a medical device. It does not diagnose
 
 ## Support and policy updates
 
-Contact the developer through the MzFit GitHub issue tracker linked below. Issues are public: do not post workout exports, camera images or sensitive health information. This policy applies to MzFit 0.8.0 and will be updated when data practices change. Updated November 23, 2026.
+Contact the developer through the MzFit GitHub issue tracker linked below. Issues are public: do not post workout exports, camera images or sensitive health information. This policy applies to MzFit 0.9.0 and will be updated when data practices change. Updated December 3, 2026.
 
 [Google ML Kit disclosures](https://developers.google.com/ml-kit/android-data-disclosure) · [Google privacy policy](https://policies.google.com/privacy) · [MzFit support](https://github.com/MajiinZ/MzFIT/issues)

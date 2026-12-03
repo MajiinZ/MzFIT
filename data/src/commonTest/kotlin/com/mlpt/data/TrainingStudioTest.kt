@@ -92,4 +92,34 @@ class TrainingStudioTest {
         assertFalse(liveSetValid(LiveSet("8", "5000"), SetMetric.Reps, true))
         assertTrue(liveSetValid(LiveSet("30"), SetMetric.Seconds, false))
     }
+    @Test fun quickCopyKeepsLoggedAndEnteredValuesAndCheckpointRestoresIt() = runTest {
+        val store = Store(); val studio = TrainingStudio(store, backgroundScope, { 1000 }, { "draft" }); runCurrent()
+        studio.start(plan, true)
+        assertFalse(studio.copyPreviousSet(0, 1))
+        studio.changeSet(0, 0, LiveSet("8", "52.5")); studio.completeSet(0, 0)
+        assertTrue(studio.copyPreviousSet(0, 1))
+        assertEquals(LiveSet("8", "52.5"), studio.state.value.draft!!.exercises[0].sets[1])
+        assertFalse(studio.copyPreviousSet(0, 0))
+        studio.changeSet(0, 1, LiveSet("10", "60")); assertFalse(studio.copyPreviousSet(0, 1))
+        runCurrent()
+        val restarted = TrainingStudio(store, backgroundScope, { 2000 }, { "other" }); runCurrent()
+        assertEquals(studio.state.value.draft, restarted.state.value.draft)
+    }
+    @Test fun swapUpdatesPlanAndDraftTogetherWithoutChangingSavedRoutineOrLoggedSets() = runTest {
+        val store = Store(); val studio = TrainingStudio(store, backgroundScope, { 1000 }, { "draft" }); runCurrent()
+        studio.start(plan, false); studio.changeSet(0, 0, LiveSet("8", "20"))
+        val replacement = Exercise("row", "Seated row", 3, "10–12")
+        assertTrue(studio.replaceExercise(0, replacement)); runCurrent()
+        val draft = store.snapshot.draft!!
+        validateDraft(draft)
+        assertEquals(replacement, draft.plan.exercises[0])
+        assertEquals(3, draft.exercises[0].sets.size)
+        assertTrue(draft.exercises[0].sets.all { it.amount.isEmpty() })
+        assertEquals("Bench press", plan.exercises[0].name)
+        assertFalse(studio.replaceExercise(0, plan.exercises[1]))
+        studio.changeSet(0, 0, LiveSet("8", "20")); studio.completeSet(0, 0)
+        assertFalse(studio.replaceExercise(0, replacement.copy(id = "another")))
+        val restarted = TrainingStudio(store, backgroundScope, { 2000 }, { "other" }); runCurrent()
+        assertEquals(studio.state.value.draft, restarted.state.value.draft)
+    }
 }

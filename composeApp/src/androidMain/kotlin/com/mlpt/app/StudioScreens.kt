@@ -55,6 +55,8 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
 
 @Composable fun StudioHome(training: TrainingState, app: TrainingApplication, onBrowse: () -> Unit, onStart: (String) -> Unit) {
     val studio by app.studio.state.collectAsState()
+    var planner by rememberSaveable { mutableStateOf(false) }
+    var suggested by remember { mutableStateOf<SavedRoutine?>(null) }
     val prefs by app.preferences.state.collectAsState()
     val now = currentInstant()
     val calendar = trainingCalendar(training.sessions, now, ZoneId.systemDefault())
@@ -80,12 +82,19 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
             TextButton(onClick = onBrowse, colors = ButtonDefaults.textButtonColors(contentColor = CardSurface)) { Text("Your routines & workout library") }
         }
     }
+    if (studio.draft == null) StudioCard {
+        Text("A starting point that fits you.", style = MaterialTheme.typography.titleLarge)
+        Text("At home or in the gym. Choose your equipment, experience and time, then make the session your own.", color = SecondaryText)
+        Button(onClick = { planner = true }, enabled = studio.ready && !studio.busy) { Text("Build my session") }
+    }
+    if (planner) RoutinePlanner(onReview = { suggested = it; planner = false }, onClose = { planner = false })
+    suggested?.let { RoutineEditor(it, app.studio, onClose = { suggested = null }) }
     WeekProgress(calendar, training.profile.weeklyTarget)
     if (scheduled.size > 1) StudioCard {
         Text("Also on your schedule", style = MaterialTheme.typography.titleLarge)
         scheduled.drop(1).forEach { routine -> OutlinedButton(onClick = { onStart(routine.plan.id) }, enabled = studio.draft == null) { Text(routine.plan.title) } }
     }
-    val records = liftRecords(studio.performances)
+    val records = remember(studio.performances) { liftRecords(studio.performances) }
     if (records.isNotEmpty()) StudioCard {
         Text("Your strength, on record", style = MaterialTheme.typography.titleLarge)
         records.take(3).forEach { Text("${it.name} · ${loadText(it.heaviestKg, prefs.pounds)} × ${it.repsAtHeaviest}") }
@@ -127,6 +136,7 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
     var filter by rememberSaveable { mutableStateOf(initialBodyPart) }
     var query by rememberSaveable { mutableStateOf("") }
     var editor by remember { mutableStateOf<SavedRoutine?>(null) }
+    var planner by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<SavedRoutine?>(null) }
     var finish by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
@@ -152,7 +162,14 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { editor = SavedRoutine(WorkoutPlan(java.util.UUID.randomUUID().toString(), "", "Strength", 45, "", emptyList())) }, enabled = !state.busy) { Text("+ Create routine") }
         OutlinedButton(onClick = onMuscles) { Text("Muscle map & guides") }
+        ImportRoutineButton(enabled = !state.busy, onImported = { editor = it })
     }
+    StudioCard {
+        Text("Not sure where to start?", style = MaterialTheme.typography.titleLarge)
+        Text("Build a starter session around your equipment, experience, focus and time.", color = SecondaryText)
+        Button(onClick = { planner = true }, enabled = !state.busy) { Text("Build my session") }
+    }
+    state.lastCompletedWorkoutId?.let { WorkoutReviewCard(state.performances, it, prefs.pounds) }
     Text("My routines", style = MaterialTheme.typography.headlineMedium)
     if (state.routines.isEmpty()) StudioCard {
         Text("A plan that fits your gym.", style = MaterialTheme.typography.titleLarge)
@@ -168,6 +185,7 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
                 TextButton(onClick = { editor = routine }, enabled = !state.busy) { Text("Edit") }
                 TextButton(onClick = { deleting = routine }, enabled = !state.busy) { Text("Delete") }
             }
+            ExportRoutineButton(routine, enabled = !state.busy)
         }
     }
     Text("Starter workouts", style = MaterialTheme.typography.headlineMedium)
@@ -185,6 +203,7 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
         Button(onClick = { app.studio.start(plan, prefs.pounds) }, enabled = !state.busy) { Text("Start workout") }
         TextButton(onClick = { editor = SavedRoutine(plan.copy(id = java.util.UUID.randomUUID().toString(), title = "My ${plan.title}".take(80))) }, enabled = !state.busy) { Text("Customize & save routine") }
     } }
+    if (planner) RoutinePlanner(onReview = { editor = it; planner = false }, onClose = { planner = false })
     editor?.let { RoutineEditor(it, app.studio, onClose = { editor = null }) }
     deleting?.let { routine -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete ${routine.plan.title}?") }, text = { Text("Completed workouts and their exercise snapshots will stay in your history.") },
         confirmButton = { TextButton(onClick = { app.studio.deleteRoutine(routine.plan.id); deleting = null }) { Text("Delete routine") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Keep routine") } }) }
@@ -194,7 +213,9 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
     val prefs by app.preferences.state.collectAsState()
     var inputError by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var swapping by rememberSaveable { mutableStateOf<Int?>(null) }
     val now = currentInstant()
+    val performancesByExercise = remember(state.performances) { state.performances.groupBy { exerciseKey(it.exercise) } }
     val minutes = ((now.toEpochMilli() - draft.startedAt).coerceAtLeast(0) / 60_000)
     StudioCard {
         Text(draft.plan.title, style = MaterialTheme.typography.headlineMedium)
@@ -208,14 +229,17 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
     draft.exercises.forEachIndexed { position, exercise -> StudioCard {
         Text("${position + 1}. ${exercise.prescription.name}", style = MaterialTheme.typography.titleLarge)
         Text("Target: ${exercise.prescription.sets} sets · ${exercise.prescription.reps}", color = SecondaryText)
-        val previous = state.performances.filter { exerciseKey(it.exercise) == exerciseKey(exercise.prescription.name) && (it.seconds != null) == (exercise.metric == SetMetric.Seconds) }.let { rows -> rows.filter { it.workoutId == rows.maxOfOrNull { r -> r.workoutId } } }
+        val exerciseHistory = performancesByExercise[exerciseKey(exercise.prescription.name)].orEmpty()
+        val previous = exerciseHistory.filter { (it.seconds != null) == (exercise.metric == SetMetric.Seconds) }.let { rows -> rows.filter { it.workoutId == rows.maxOfOrNull { r -> r.workoutId } } }
         if (previous.isNotEmpty()) {
             Text("Last session: " + previous.sortedBy { it.number }.joinToString(" · ") { p ->
                 if (p.seconds != null) "${p.seconds}s" else "${p.reps} reps${p.weightKg?.let { " @ ${loadText(it, draft.pounds)}" } ?: ""}"
             }, style = MaterialTheme.typography.bodySmall, color = PerformanceBlue)
             TextButton(onClick = { app.studio.usePrevious(position) }, enabled = !state.busy) { Text("Use previous values in unchecked sets") }
         }
-        val oldBest = previousBest(state.performances, exercise.prescription.name)
+        if (exercise.sets.none { it.complete }) TextButton(onClick = { swapping = position }, enabled = !state.busy) { Text("Swap exercise") }
+        else Text("To protect logged sets, this movement can’t be swapped after logging.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+        val oldBest = previousBest(exerciseHistory, exercise.prescription.name)
         if (oldBest != null) Text("Recorded best: ${loadText(oldBest, draft.pounds)}", style = MaterialTheme.typography.bodySmall, color = SecondaryText)
         exercise.sets.forEachIndexed { index, set ->
             val valid = liveSetValid(set, exercise.metric, draft.pounds)
@@ -241,6 +265,9 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
                             label = { Text(if (draft.pounds) "Load (lb)" else "Load (kg)") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), enabled = !state.busy && !set.complete, modifier = Modifier.weight(1f))
                     }
+                    if (!set.complete && set.amount.isBlank() && set.load.isBlank() && exercise.sets.take(index).any { it.complete }) {
+                        TextButton(onClick = { app.studio.copyPreviousSet(position, index) }, enabled = !state.busy) { Text("Copy last logged set") }
+                    }
                     val kg = set.load.replace(',', '.').toDoubleOrNull()?.div(if (draft.pounds) 2.20462262185 else 1.0)
                     if (set.complete && valid && kg != null && kg > 0 && (oldBest == null || kg > oldBest)) Text("New heaviest recorded load", color = PerformanceBlue, fontWeight = FontWeight.Bold)
                 }
@@ -253,6 +280,12 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
         Button(onClick = onFinish, enabled = !state.busy && draft.completedSets > 0, modifier = Modifier.fillMaxWidth()) { Text(if (state.busy) "Saving workout…" else "Finish workout · ${draft.completedSets} sets") }
         TextButton(onClick = onDiscard, enabled = !state.busy) { Text("Discard active workout") }
     }
+    swapping?.let { index -> draft.exercises.getOrNull(index)?.let { exercise ->
+        ExerciseSwapPicker(exercise, draft.exercises.map { exerciseKey(it.prescription.name) }.toSet(), onSelect = {
+            if (!app.studio.replaceExercise(index, it)) inputError = "This exercise could not be swapped. Logged sets are protected."
+            swapping = null
+        }, onClose = { swapping = null })
+    } }
     removing?.let { (exercise, index) -> AlertDialog(onDismissRequest = { removing = null }, title = { Text("Remove this set?") }, text = { Text("The values you entered for this set will be removed from the draft.") },
         confirmButton = { TextButton(onClick = { app.studio.removeSet(exercise, index); removing = null }) { Text("Remove set") } }, dismissButton = { TextButton(onClick = { removing = null }) { Text("Keep set") } }) }
 }
@@ -266,7 +299,8 @@ private fun previousBest(sets: List<PerformanceSet>, name: String) = sets.filter
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { app.studio.refreshHistory() }
     WeekProgress(trainingCalendar(training.sessions, now, ZoneId.systemDefault()), training.profile.weeklyTarget)
-    val records = liftRecords(state.performances)
+    state.performances.maxOfOrNull { it.workoutId }?.let { WorkoutReviewCard(state.performances, it, prefs.pounds) }
+    val records = remember(state.performances) { liftRecords(state.performances) }
     StudioCard {
         Text("Strength you can see", style = MaterialTheme.typography.headlineMedium)
         if (records.isEmpty()) Text("Log reps and loads during a workout to build your lift trends. Bodyweight and timed sets count as training, but don’t create external-load records.", color = SecondaryText)

@@ -7,7 +7,7 @@
     <img alt="Kotlin 2.1.21" src="https://img.shields.io/badge/Kotlin-2.1.21-7F52FF?logo=kotlin&amp;logoColor=white" />
     <img alt="Compose Multiplatform 1.8.0" src="https://img.shields.io/badge/Compose_Multiplatform-1.8.0-4285F4" />
     <img alt="Android API 26 and above" src="https://img.shields.io/badge/Android-API_26%2B-0E713C?logo=android&amp;logoColor=white" />
-    <img alt="Development preview 0.7.0" src="https://img.shields.io/badge/Preview-0.7.0-02021D" />
+    <img alt="Development preview 0.9.0" src="https://img.shields.io/badge/Preview-0.9.0-02021D" />
   </p>
   <p><a href="#features">Features</a> · <a href="#ui-previews">UI previews</a> · <a href="#getting-started">Getting started</a> · <a href="#architecture">Architecture</a> · <a href="#testing">Testing</a></p>
 </div>
@@ -24,6 +24,10 @@ The current version is a development preview. It has been built and tested on An
 
 ### Plan and train
 
+- **Guided session builder:** choose bodyweight, dumbbells or gym equipment, experience, focus and time; review and customize before saving.
+- **Portable routines:** export a routine JSON or import one for review. Imported plans get new IDs and do not overwrite existing routines or include personal schedules/history.
+- **Faster logging:** copy the last logged set into an empty set and confirm exercise swaps before any sets for that movement have been logged.
+
 - **Custom routines:** select guided exercises or add your own, reorder movements, set repetition or timed targets, and assign optional training days.
 - **Workout library:** nine starter plans with body-part filters and exercise search.
 - **Live set logging:** record actual repetitions, external loads, timed sets, and workout notes in kilograms or pounds.
@@ -34,12 +38,13 @@ The current version is a development preview. It has been built and tested on An
 ### Understand movement
 
 - **Interactive muscle map:** front/back views with 12 selectable muscle groups and primary/supporting exercise matches.
-- **Exercise education:** 22 guides covering equipment, target muscles, and movement cues.
+- **Exercise education:** 33 guides covering equipment, target muscles, and movement cues.
 - **Animated lifts:** eight original 2D demonstrations with playback, half speed, reset, and scrubbing.
 - **Experimental pose coaching:** CameraX and Google ML Kit provide live landmarks, rep counting, and tracked-angle feedback for bodyweight squats, standard push-ups, and biceps curls.
 
 ### Review your progress
 
+- Session reviews with recorded volume, prior matching-session comparisons and new recorded load bests.
 - Local Monday–Sunday goals and a 28-day activity calendar.
 - Heaviest recorded loads, per-exercise trends, and external-load volume calculated from actual logged repetitions.
 - Completed-workout history with preserved exercise snapshots and editable journals.
@@ -47,6 +52,11 @@ The current version is a development preview. It has been built and tested on An
 - JSON export through Android's system file picker.
 
 ## UI previews
+
+New Android 0.9.0 guided session preview, captured from the emulator:
+
+<img src="docs/images/planner-preview.png" alt="MzFit guided planner showing an editable 15-minute dumbbell session" height="560" />
+
 
 Shared Compose UI renders from the automated preview suite:
 
@@ -77,7 +87,7 @@ Android's newer persistent training studio is not yet implemented on the other p
 ### Prerequisites
 
 - JDK **21**.
-- Android SDK Platform **35**, configured through Android Studio, `ANDROID_HOME`, or a local `local.properties` file.
+- Android SDK Platform **36**, configured through Android Studio, `ANDROID_HOME`, or a local `local.properties` file.
 - Network access for the first dependency download.
 - An Android device with USB debugging enabled, or an emulator, to install the Android build.
 
@@ -135,13 +145,13 @@ Android uses SQLite schema **4**, with explicit migrations and transactional wor
 
 ## Privacy and pose coaching
 
-Training records remain on the device unless you choose to export them. Camera images and complete landmark sequences are not saved or uploaded. Saved pose logs contain sampled measurements, confidence, timing, and feedback. No account, cloud synchronization, advertising, or analytics integration is included.
+Training records remain on the device unless you choose to export them. Camera images and complete landmark sequences are not saved or uploaded. Saved pose logs contain sampled measurements, confidence, timing, and feedback. No MzFit account, cloud synchronization, advertising, or app-owned marketing analytics is included. Google ML Kit can collect SDK diagnostics and usage information; see the [privacy policy](docs/PRIVACY.md).
 
 Pose coaching uses **experimental 2D angle heuristics**, not a validated assessment of overall exercise technique or safety. It requires a clear side-on view and sufficient landmark confidence. Real-world accuracy has not been established through representative human-exercise testing. See [pose coaching and its limitations](docs/POSE_COACHING.md).
 
 ## Testing
 
-The Android **0.7.0** validation completed on **November 17, 2026**, with **70 automated tests passing**: 47 shared/JVM tests and 23 Android instrumentation tests.
+The Android **0.9.0** validation completed on **December 3, 2026**, with **79 automated tests passing**: 53 shared/JVM tests and 26 Android instrumentation tests. The guided routine UI and 150% font-size navigation were also checked on the emulator. See the [release evidence](docs/RELEASE_0_9.md).
 
 ```sh
 # Shared behavior and UI tests
@@ -155,6 +165,10 @@ The Android **0.7.0** validation completed on **November 17, 2026**, with **70 a
 ```
 
 Coverage includes draft recovery, save retries, atomic rollback, duplicate prevention, schema migrations, unit conversion, timed-set corrections, pose rules, calendar/DST boundaries, and load-volume calculations. This is a recorded local/device validation, not a live CI badge. See the [verification details](docs/DEVELOPMENT.md#automated-verification).
+
+## Product direction
+
+The 0.9.0 Android upgrade focuses on the everyday strength-training loop rather than claiming to be the best fitness app for every person. See the [competitive and marketing strategy](docs/PRODUCT_STRATEGY.md), [architecture decisions](docs/ARCHITECTURE_0_9.md), and [0.9.0 release notes](docs/RELEASE_0_9.md).
 
 ## Roadmap
 

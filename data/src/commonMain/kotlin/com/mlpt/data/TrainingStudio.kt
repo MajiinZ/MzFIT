@@ -23,7 +23,8 @@ data class StudioSnapshot(val routines: List<SavedRoutine> = emptyList(), val dr
     val performances: List<PerformanceSet> = emptyList())
 data class StudioState(val ready: Boolean = false, val busy: Boolean = false, val draftSaving: Boolean = false,
     val unsaved: Boolean = false, val error: String? = null, val notice: String? = null,
-    val routines: List<SavedRoutine> = emptyList(), val draft: WorkoutDraft? = null, val performances: List<PerformanceSet> = emptyList())
+    val routines: List<SavedRoutine> = emptyList(), val draft: WorkoutDraft? = null, val performances: List<PerformanceSet> = emptyList(),
+    val lastCompletedWorkoutId: Int? = null)
 interface StudioStorage {
     suspend fun load(): StudioSnapshot
     suspend fun saveRoutine(routine: SavedRoutine)
@@ -105,7 +106,7 @@ class TrainingStudio(private val storage: StudioStorage, private val scope: Coro
         }
         val draft = WorkoutDraft(newId(), plan, clock(), pounds, exercises)
         validateDraft(draft)
-        mutable.value = mutable.value.copy(draft = draft, unsaved = true, notice = null, error = null)
+        mutable.value = mutable.value.copy(draft = draft, unsaved = true, notice = null, error = null, lastCompletedWorkoutId = null)
         checkpoints.trySend(Unit)
     }
     private fun edit(change: (WorkoutDraft) -> WorkoutDraft) {
@@ -143,6 +144,34 @@ class TrainingStudio(private val storage: StudioStorage, private val scope: Coro
             })
         }
     }) }
+    /** Never overwrite logged or already entered values with a quick-copy action. */
+    fun copyPreviousSet(exercise: Int, index: Int): Boolean {
+        val state = mutable.value
+        if (state.busy || !state.ready) return false
+        val e = state.draft?.exercises?.getOrNull(exercise) ?: return false
+        val target = e.sets.getOrNull(index) ?: return false
+        if (target.complete || target.amount.isNotBlank() || target.load.isNotBlank()) return false
+        val source = e.sets.take(index).lastOrNull { it.complete } ?: return false
+        edit { draft -> draft.copy(exercises = draft.exercises.mapIndexed { i, item ->
+            if (i != exercise) item else item.copy(sets = item.sets.mapIndexed { j, set -> if (j == index) source.copy(complete = false) else set })
+        }) }
+        return true
+    }
+    /** A swap resets only unlogged values after UI confirmation; completed sets are immutable here. */
+    fun replaceExercise(position: Int, replacement: Exercise): Boolean {
+        val state = mutable.value
+        if (!state.ready || state.busy) return false
+        val draft = state.draft ?: return false
+        val old = draft.exercises.getOrNull(position) ?: return false
+        if (old.sets.any { it.complete } || draft.exercises.withIndex().any { (i, e) -> i != position && exerciseKey(e.prescription.name) == exerciseKey(replacement.name) }) return false
+        val newPlan = draft.plan.copy(exercises = draft.plan.exercises.mapIndexed { i, e -> if (i == position) replacement else e })
+        if (draft.totalSets - old.sets.size + replacement.sets > 500) return false
+        try { validateRoutine(SavedRoutine(newPlan)) } catch (_: IllegalArgumentException) { return false }
+        val timed = replacement.reps.contains("second", true) || replacement.reps.contains("minute", true)
+        edit { it.copy(plan = newPlan, exercises = it.exercises.mapIndexed { i, e -> if (i != position) e else
+            LiveExercise(replacement, if (timed) SetMetric.Seconds else SetMetric.Reps, List(replacement.sets) { LiveSet() }) }) }
+        return true
+    }
     fun removeSet(exercise: Int, index: Int) = edit { draft -> draft.copy(exercises = draft.exercises.mapIndexed { i, e ->
         if (i != exercise || e.sets.size <= 1) e else e.copy(sets = e.sets.filterIndexed { j, _ -> j != index })
     }) }
@@ -155,7 +184,7 @@ class TrainingStudio(private val storage: StudioStorage, private val scope: Coro
                 val draft = mutable.value.draft ?: return@withLock
                 val id = storage.finish(draft, clock().coerceAtLeast(draft.startedAt))
                 // Clear a successfully committed draft even if a subsequent history read fails.
-                mutable.value = mutable.value.copy(draft = null, unsaved = false, draftSaving = false, notice = "Workout #$id saved. ${draft.completedSets} completed sets recorded.")
+                mutable.value = mutable.value.copy(draft = null, unsaved = false, draftSaving = false, lastCompletedWorkoutId = id, notice = "Workout #$id saved. ${draft.completedSets} completed sets recorded.")
                 onFinished()
                 val saved = storage.load(); mutable.value = mutable.value.copy(routines = saved.routines, performances = saved.performances)
             } catch (e: Exception) {
