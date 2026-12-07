@@ -297,6 +297,8 @@ private fun previousBest(sets: List<PerformanceSet>, name: String) = sets.filter
     val prefs by app.preferences.state.collectAsState()
     val now = currentInstant()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var volume by rememberSaveable { mutableStateOf(false) }
+    var sessionLimit by rememberSaveable { mutableStateOf(12) }
     LaunchedEffect(Unit) { app.studio.refreshHistory() }
     WeekProgress(trainingCalendar(training.sessions, now, ZoneId.systemDefault()), training.profile.weeklyTarget)
     state.performances.maxOfOrNull { it.workoutId }?.let { WorkoutReviewCard(state.performances, it, prefs.pounds) }
@@ -312,23 +314,41 @@ private fun previousBest(sets: List<PerformanceSet>, name: String) = sets.filter
             val record = records.find { it.key == selected } ?: records.first()
             Text("${loadText(record.heaviestKg, prefs.pounds)} × ${record.repsAtHeaviest}", style = MaterialTheme.typography.headlineLarge, color = PerformanceBlue)
             Text("Heaviest recorded load · ${record.points.size} sessions logged", color = SecondaryText)
-            val points = record.points.takeLast(12)
-            val change = points.last().heaviestKg - points.first().heaviestKg
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !volume, onClick = { volume = false }, label = { Text("Heaviest load") })
+                FilterChip(selected = volume, onClick = { volume = true }, label = { Text("Training volume") })
+            }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(6, 12, Int.MAX_VALUE).forEach { limit ->
+                    FilterChip(selected = sessionLimit == limit, onClick = { sessionLimit = limit },
+                        label = { Text(if (limit == Int.MAX_VALUE) "All sessions" else "Last $limit") })
+                }
+            }
+            val points = record.points.takeLast(sessionLimit)
+            fun value(point: LiftPoint) = if (volume) point.volumeKg else point.heaviestKg
+            fun metricText(amount: Double) = loadText(amount, prefs.pounds) + if (volume) "·reps" else ""
+            val metric = if (volume) "External-load volume" else "Heaviest external load"
+            fun sessionDate(point: LiftPoint): String = point.completedAt?.let {
+                Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
+            } ?: "Workout #${point.workoutId} · undated"
+            val change = value(points.last()) - value(points.first())
             Text(if (points.size < 2) "Your starting point · Log another session to see your trend"
-                else "${if (change > 0) "+" else if (change < 0) "−" else ""}${loadText(kotlin.math.abs(change), prefs.pounds)} since first session shown",
+                else "${if (change > 0) "+" else if (change < 0) "−" else ""}${metricText(kotlin.math.abs(change))} since first session shown",
                 color = PerformanceBlue, style = MaterialTheme.typography.titleMedium)
-            val maximum = points.maxOf { it.heaviestKg }.coerceAtLeast(1.0) * 1.1
+            val maximum = points.maxOf { value(it) }.coerceAtLeast(1.0) * 1.1
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.height(190.dp).padding(vertical = 3.dp), verticalArrangement = Arrangement.SpaceBetween) {
                     listOf(maximum, maximum * 2 / 3, maximum / 3, 0.0).forEach {
-                        Text(loadText(it, prefs.pounds), style = MaterialTheme.typography.labelSmall, color = SecondaryText)
+                        Text(metricText(it), style = MaterialTheme.typography.labelSmall, color = SecondaryText)
                     }
                 }
-                Canvas(Modifier.weight(1f).height(190.dp).semantics { contentDescription = "Heaviest load per workout for ${record.name}: " + points.joinToString { "Workout ${it.workoutId}: ${loadText(it.heaviestKg, prefs.pounds)}" } }) {
+                Canvas(Modifier.weight(1f).height(190.dp).semantics { contentDescription = "$metric per workout for ${record.name}: " + points.joinToString { "Workout ${it.workoutId}: ${metricText(value(it))}" } }) {
                     val top = 10.dp.toPx(); val left = 10.dp.toPx(); val bottom = size.height - top
                     repeat(4) { val y = top + (bottom - top) * it / 3; drawLine(Divider, Offset(left, y), Offset(size.width - left, y), 1.dp.toPx()) }
                     val max = maximum
-                    val positions = points.mapIndexed { index, p -> Offset(if (points.size == 1) size.width / 2 else left + (size.width - left * 2) * index / (points.size - 1), (bottom - (bottom - top) * p.heaviestKg / max).toFloat()) }
+                    val positions = points.mapIndexed { index, p -> Offset(if (points.size == 1) size.width / 2 else left + (size.width - left * 2) * index / (points.size - 1), (bottom - (bottom - top) * value(p) / max).toFloat()) }
                     if (positions.size > 1) {
                         val line = Path().apply { moveTo(positions.first().x, positions.first().y); positions.drop(1).forEach { lineTo(it.x, it.y) } }
                         val fill = Path().apply { addPath(line); lineTo(positions.last().x, bottom); lineTo(positions.first().x, bottom); close() }
@@ -339,13 +359,14 @@ private fun previousBest(sets: List<PerformanceSet>, name: String) = sets.filter
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Workout #${points.first().workoutId}", style = MaterialTheme.typography.labelSmall, color = SecondaryText)
-                if (points.size > 1) Text("Workout #${points.last().workoutId}", style = MaterialTheme.typography.labelSmall, color = SecondaryText)
+                Text(sessionDate(points.first()), style = MaterialTheme.typography.labelSmall, color = SecondaryText)
+                if (points.size > 1) Text(sessionDate(points.last()), style = MaterialTheme.typography.labelSmall, color = SecondaryText)
             }
-            Text("Last ${points.size} recorded sessions · Heaviest external load", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-            Text("Recorded load × reps: ${loadText(record.externalVolumeKg, prefs.pounds)} total", style = MaterialTheme.typography.titleMedium)
+            Text("${points.size} sessions shown · $metric", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+            Text("Sessions are equally spaced, ordered by completion date. Undated sessions appear first.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+            Text("Recorded load × reps: ${loadText(record.externalVolumeKg, prefs.pounds)}·reps total", style = MaterialTheme.typography.titleMedium)
             Text("External-load volume excludes bodyweight, timed holds and unrecorded loads. Log total external load consistently for dumbbell and barbell exercises.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-            points.asReversed().take(5).forEach { Text("Workout #${it.workoutId} · ${loadText(it.heaviestKg, prefs.pounds)} · Volume ${loadText(it.volumeKg, prefs.pounds)}", style = MaterialTheme.typography.bodySmall) }
+            points.asReversed().take(5).forEach { Text("Workout #${it.workoutId} · ${loadText(it.heaviestKg, prefs.pounds)} · Volume ${loadText(it.volumeKg, prefs.pounds)}·reps", style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

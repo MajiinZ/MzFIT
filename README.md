@@ -47,7 +47,7 @@ The current version is a development preview. It has been built and tested on An
 
 - Session reviews with recorded volume, prior matching-session comparisons and new recorded load bests.
 - Local Monday–Sunday goals and a 28-day activity calendar.
-- Heaviest recorded loads, per-exercise trends, and external-load volume calculated from actual logged repetitions.
+- Per-exercise line graphs for heaviest recorded load and external-load volume, with 6-session, 12-session and full-history views. Trends follow completion dates and label undated history separately.
 - Completed-workout history with preserved exercise snapshots and editable journals.
 - Separate pose-session history with rep measurements, feedback, and sampled observations.
 - JSON export through Android's system file picker.

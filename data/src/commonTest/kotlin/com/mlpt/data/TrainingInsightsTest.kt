@@ -3,6 +3,15 @@ package com.mlpt.data
 import kotlin.test.*
 
 class TrainingInsightsTest {
+    @Test fun trendsFollowCompletionDatesRatherThanWorkoutIds() {
+        val record = liftRecords(listOf(
+            PerformanceSet(3, "Bench press", 1000, 1, 8, null, 40.0),
+            PerformanceSet(1, "Bench press", 3000, 1, 10, null, 50.0),
+            PerformanceSet(2, "Bench press", null, 1, 6, null, 30.0)
+        )).single()
+        assertEquals(listOf(2, 3, 1), record.points.map { it.workoutId })
+        assertEquals(listOf(180.0, 320.0, 500.0), record.points.map { it.volumeKg })
+    }
     @Test fun heaviestLoadAndVolumeUseOnlyValidRecordedExternalLoads() {
         val records = liftRecords(listOf(
             PerformanceSet(1, "Bench press", 1000, 1, 10, null, 40.0),
