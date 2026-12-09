@@ -66,7 +66,7 @@ fun MuscleExplorer(onBrowseWorkouts: (String) -> Unit) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = !allLifts, onClick = { allLifts = false }, label = { Text("Muscle matches") })
-        FilterChip(selected = allLifts, onClick = { allLifts = true }, label = { Text("All main lifts · 8") })
+        FilterChip(selected = allLifts, onClick = { allLifts = true }, label = { Text("All exercise demos") })
     }
     if (allLifts) {
         Text("The main lifts", style = MaterialTheme.typography.headlineMedium)
@@ -122,7 +122,7 @@ private fun ExerciseGuideCard(guide: ExerciseGuide, selected: MuscleGroup?, onCl
 @Composable
 internal fun MuscleDiagram(back: Boolean, selected: MuscleGroup, onSelect: (MuscleGroup) -> Unit) {
     Canvas(Modifier.fillMaxWidth().height(400.dp)
-        .background(Brush.verticalGradient(listOf(AppBackground, CardSurface)), RoundedCornerShape(20.dp))
+        .background(Brush.verticalGradient(listOf(BrandNavy, Ink)), RoundedCornerShape(20.dp))
         .semantics { contentDescription = "${if (back) "Back" else "Front"} muscle map. ${selected.label} selected. Equivalent muscle selection buttons are below the map." }
         .pointerInput(back) {
             detectTapGestures { tap ->
@@ -132,6 +132,12 @@ internal fun MuscleDiagram(back: Boolean, selected: MuscleGroup, onSelect: (Musc
                 muscleAt(back, MapPoint(x, y))?.let(onSelect)
             }
         }) {
+        val guide = CardSurface.copy(alpha = .10f)
+        for (step in 1..7) {
+            val y = size.height * step / 8
+            drawLine(guide, Offset(16.dp.toPx(), y), Offset(size.width - 16.dp.toPx(), y))
+        }
+        drawLine(guide, Offset(center.x, 12.dp.toPx()), Offset(center.x, size.height - 12.dp.toPx()))
         val ratio = minOf(size.width / 300f, size.height / 460f)
         translate((size.width - 300f * ratio) / 2, (size.height - 460f * ratio) / 2) {
             scale(ratio, ratio, Offset.Zero) {

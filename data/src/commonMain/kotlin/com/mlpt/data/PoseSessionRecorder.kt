@@ -116,7 +116,10 @@ class PoseSessionRecorder(
     fun checkTrackingFreshness() {
         if (mutable.value.current?.status != "active") return
         val latest = if (lastFrame == Long.MIN_VALUE) startedMono else lastFrame
-        if (monotonicClock() - latest > 1_000 && mutable.value.feedback.quality != PoseQuality.NotVisible) resetTracking()
+        val feedback = mutable.value.feedback
+        if (monotonicClock() - latest > 1_000 &&
+            (feedback.quality != PoseQuality.NotVisible || feedback.phase != PosePhase.FindStart)
+        ) resetTracking()
     }
 
     fun stop(interrupted: Boolean = false) {

@@ -1,6 +1,6 @@
 # MzFit privacy policy
 
-Updated December 3, 2026 · Version 0.9.0
+Updated December 7, 2026 · Version 0.9.3
 
 ## Your training data
 
@@ -24,6 +24,6 @@ MzFit supports general fitness and is not a medical device. It does not diagnose
 
 ## Support and policy updates
 
-Contact the developer through the MzFit GitHub issue tracker linked below. Issues are public: do not post workout exports, camera images or sensitive health information. This policy applies to MzFit 0.9.0 and will be updated when data practices change. Updated December 3, 2026.
+Contact the developer through the MzFit GitHub issue tracker linked below. Issues are public: do not post workout exports, camera images or sensitive health information. This policy applies to MzFit 0.9.3 and will be updated when data practices change. Updated December 7, 2026.
 
 [Google ML Kit disclosures](https://developers.google.com/ml-kit/android-data-disclosure) · [Google privacy policy](https://policies.google.com/privacy) · [MzFit support](https://github.com/MajiinZ/MzFIT/issues)

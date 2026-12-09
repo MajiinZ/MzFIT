@@ -22,7 +22,7 @@ fun PoseSessionView(exercise: PoseExercise, feedback: PoseAssessment, cameraStat
     val retainedCamera = remember { movableContentOf<Modifier> { cameraModifier -> latestCamera(cameraModifier) } }
     BoxWithConstraints(Modifier.fillMaxSize().background(BrandNavy).padding(12.dp)) {
         val landscape = maxWidth > maxHeight
-        val feedbackHeight = maxHeight * 0.43f
+        val feedbackHeight = maxHeight * 0.40f
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -43,7 +43,8 @@ fun PoseSessionView(exercise: PoseExercise, feedback: PoseAssessment, cameraStat
                 }
             } else {
                 retainedCamera(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.Black))
-                Column(Modifier.heightIn(max = feedbackHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Feedback changes as joints come into view. Keep the camera viewport stable.
+                Column(Modifier.height(feedbackHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     LivePoseSummary(exercise, feedback, cameraStatus, lastRep)
                 }
                 CameraActions(onSwitch, onReset)
@@ -68,6 +69,7 @@ fun PoseSessionView(exercise: PoseExercise, feedback: PoseAssessment, cameraStat
     Surface(color = Color.White.copy(alpha = 0.08f), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val phase = when {
+                feedback.quality == PoseQuality.NotVisible && feedback.phase != PosePhase.FindStart -> "Tracking briefly paused"
                 feedback.quality == PoseQuality.NotVisible -> "Find a clearer view"
                 feedback.quality == PoseQuality.CameraAngle -> "Adjust camera position"
                 feedback.quality == PoseQuality.Adjust -> "Adjustment observed"

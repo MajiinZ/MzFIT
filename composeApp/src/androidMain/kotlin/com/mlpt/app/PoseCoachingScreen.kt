@@ -9,7 +9,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +33,7 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PoseDetectionScreen() {
     val context = LocalContext.current
@@ -68,7 +67,7 @@ fun PoseDetectionScreen() {
     }
     Text("Live movement coach", style = MaterialTheme.typography.headlineLarge, color = Ink)
     Text("Experimental 2D angle checks. “Within tracked checks” is not a guarantee of correct or safe technique. Use bodyweight or a light practice load.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PoseExercise.entries.forEach { option -> FilterChip(selected = exercise == option, enabled = !running,
             onClick = { exercise = option; confirmed = false }, label = { Text(option.label) }) }
     }

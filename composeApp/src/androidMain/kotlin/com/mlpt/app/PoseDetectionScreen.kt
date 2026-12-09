@@ -37,7 +37,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import com.mlpt.shared.*
@@ -133,6 +132,7 @@ internal fun LivePoseCamera(exercise: PoseExercise, front: Boolean, onStatus: (S
         var rotation = preview.display?.rotation ?: Surface.ROTATION_0
         val cameraPreview = Preview.Builder().setTargetRotation(rotation).build().also { it.surfaceProvider = preview.surfaceProvider }
         val analysis = ImageAnalysis.Builder().setTargetRotation(rotation).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        val needed = poseJointsFor(exercise)
         // ML Kit coordinates are based on the rotated full buffer, not crop-relative coordinates.
         val transformFactory = ImageProxyTransformFactory().apply { isUsingRotationDegrees = true; isUsingCropRect = false }
         val displays = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -174,11 +174,13 @@ internal fun LivePoseCamera(exercise: PoseExercise, front: Boolean, onStatus: (S
                                 val points = poseLandmarkJoints.mapNotNull { (joint, id) ->
                                     pose.getPoseLandmark(id)?.let { joint to PosePoint(it.position.x, it.position.y, it.inFrameLikelihood) }
                                 }.toMap()
-                                frameCallback(CoachingFrame(frameTime, frameWidth.toFloat(), frameHeight.toFloat(), points))
+                                val frame = CoachingFrame(frameTime, frameWidth.toFloat(), frameHeight.toFloat(), points)
+                                frameCallback(frame)
                                 val target = preview.outputTransform
-                                val feet = if (target != null) overlay.update(pose, CoordinateTransform(sourceTransform, target), frameWidth.toFloat(), frameHeight.toFloat()) else { overlay.clear(); 0 }
-                                val needed = poseJointsFor(exercise)
-                                val confident = points.filterKeys { it in needed }.values.count { posePointUsable(it, frameWidth.toFloat(), frameHeight.toFloat()) }
+                                val feet = if (target != null) overlay.update(frame, CoordinateTransform(sourceTransform, target)) else { overlay.clear(); 0 }
+                                val confident = needed.count { joint ->
+                                    points[joint]?.let { posePointUsable(it, frame.width, frame.height) } == true
+                                }
                                 statusCallback(if (confident == 0) "No confident body tracking. Step into view in good lighting."
                                     else "Tracking confidence: $confident / ${needed.size} relevant joints" + if (feet > 0) " · $feet ${if (feet == 1) "foot" else "feet"} tracked" else "")
                             }
@@ -226,7 +228,6 @@ internal fun LivePoseCamera(exercise: PoseExercise, front: Boolean, onStatus: (S
 @androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class)
 private class PoseOverlay(context: Context) : View(context) {
     private var points = emptyMap<Int, PointF>()
-    private var quality = PoseQuality.NotVisible
     private var exercise = PoseExercise.Squat
     private var previousTime = 0L
     private var leftLegFrames = 0
@@ -237,43 +238,48 @@ private class PoseOverlay(context: Context) : View(context) {
     private val bones = listOf(11 to 12, 11 to 13, 13 to 15, 12 to 14, 14 to 16,
         11 to 23, 12 to 24, 23 to 24, 23 to 25, 25 to 27, 24 to 26, 26 to 28,
         27 to 29, 29 to 31, 27 to 31, 28 to 30, 30 to 32, 28 to 32)
-    fun update(value: Pose, transform: CoordinateTransform, frameWidth: Float, frameHeight: Float): Int {
+    fun update(frame: CoachingFrame, transform: CoordinateTransform): Int {
         val now = SystemClock.elapsedRealtime()
         val alpha = if (previousTime == 0L) 1f else (1 - exp(-(now - previousTime).coerceAtLeast(1) / 65.0)).toFloat()
-        val rawPoints = poseLandmarkJoints.mapNotNull { (joint, id) -> value.getPoseLandmark(id)?.let {
-            joint to PosePoint(it.position.x, it.position.y, it.inFrameLikelihood)
-        } }.toMap()
-        val legs = confidentlyVisibleLegJoints(CoachingFrame(now, frameWidth, frameHeight, rawPoints))
+        val mappedPoints = poseLandmarkJoints.mapNotNull { (joint, id) ->
+            val raw = frame.points[joint] ?: return@mapNotNull null
+            if (!posePointUsable(raw, frame.width, frame.height)) return@mapNotNull null
+            val mapped = PointF(raw.x, raw.y)
+            transform.mapPoint(mapped)
+            if (!mapped.x.isFinite() || !mapped.y.isFinite() ||
+                mapped.x !in 0f..width.toFloat() || mapped.y !in 0f..height.toFloat()
+            ) return@mapNotNull null
+            joint to (id to mapped)
+        }.toMap()
+        // Require the whole leg to be visible in the cropped preview, not just the analysis buffer.
+        val legs = confidentlyVisibleLegJoints(frame.copy(points = frame.points.filterKeys { it in mappedPoints }))
         leftLegFrames = if (PoseJoint.LeftFoot in legs) (leftLegFrames + 1).coerceAtMost(3) else 0
         rightLegFrames = if (PoseJoint.RightFoot in legs) (rightLegFrames + 1).coerceAtMost(3) else 0
-        val visibleLegs = legs.filter { joint -> if (joint.name.startsWith("Left")) leftLegFrames >= 3 else rightLegFrames >= 3 }.toSet()
+        val visibleLegs = legs.filter { joint -> if (joint.name.startsWith("Left")) leftLegFrames >= 3 else rightLegFrames >= 3 }
         val allowed = poseJointsFor(exercise) + visibleLegs
-        val next = poseLandmarkJoints.filter { it.first in allowed }.mapNotNull { (_, id) -> value.getPoseLandmark(id)?.let { landmark ->
-            val raw = PosePoint(landmark.position.x, landmark.position.y, landmark.inFrameLikelihood)
-            if (!posePointUsable(raw, frameWidth, frameHeight)) return@let null
-            val mapped = PointF(raw.x, raw.y); transform.mapPoint(mapped)
-            if (!mapped.x.isFinite() || !mapped.y.isFinite() || mapped.x !in 0f..width.toFloat() || mapped.y !in 0f..height.toFloat()) return@let null
+        val next = mappedPoints.filterKeys { it in allowed }.values.associate { (id, mapped) ->
             val old = points[id]
             val smooth = old != null && hypot(mapped.x - old.x, mapped.y - old.y) < minOf(width, height) * 0.2f
             id to if (smooth) PointF(old!!.x + (mapped.x - old.x) * alpha, old.y + (mapped.y - old.y) * alpha) else mapped
-        } }.toMap()
+        }
         points = next; previousTime = now; invalidate()
         return listOf(31, 32).count { it in points }
     }
     fun clear() { points = emptyMap(); previousTime = 0L; leftLegFrames = 0; rightLegFrames = 0; invalidate() }
     fun setExercise(value: PoseExercise) { if (exercise != value) { exercise = value; clear() } }
     fun setQuality(value: PoseQuality) {
-        quality = value
-        paint.color = when (value) {
+        val color = when (value) {
             PoseQuality.WithinChecks -> Color.rgb(65, 225, 170)
             PoseQuality.Adjust, PoseQuality.CameraAngle -> Color.rgb(255, 199, 95)
             else -> Color.rgb(136, 204, 245)
         }
-        if (value == PoseQuality.NotVisible) clear() else invalidate()
+        if (paint.color != color) {
+            paint.color = color
+            invalidate()
+        }
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (quality == PoseQuality.NotVisible) return
         val connections = bones + if (exercise == PoseExercise.PushUp) buildList {
             if (25 !in points) add(23 to 27)
             if (26 !in points) add(24 to 28)

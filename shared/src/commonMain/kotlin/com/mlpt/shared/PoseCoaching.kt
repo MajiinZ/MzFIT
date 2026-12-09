@@ -44,7 +44,7 @@ data class PoseAssessment(
 )
 data class PoseSessionLog(
     val id: String, val exerciseKey: String, val exerciseName: String, val startedAt: Long,
-    val endedAt: Long? = null, val status: String = "active", val algorithmVersion: String = "angle-checks-v2",
+    val endedAt: Long? = null, val status: String = "active", val algorithmVersion: String = "angle-checks-v3",
     val analyzedSamples: Int = 0, val usableSamples: Int = 0,
     val reps: List<PoseRep> = emptyList(), val observations: List<PoseObservation> = emptyList(),
 ) {
@@ -67,10 +67,13 @@ fun jointAngle(a: PosePoint, b: PosePoint, c: PosePoint): Float? {
 
 /** Transparent prototype angle rules, not a trained or clinically validated form classifier. */
 class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: Long) {
+    private val dropoutGraceMs = 240L
     private val recentAngles = ArrayDeque<Float>()
     private var phase = PosePhase.FindStart
     private var side: Boolean? = null // true = left; locked until tracking resets
     private var lastTime: Long? = null
+    private var lastUsableTime: Long? = null
+    private var missingLandmarks = false
     private var band = ""
     private var bandSince = 0L
     private var bandSamples = 0
@@ -85,19 +88,31 @@ class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: L
 
     fun resetTracking() {
         phase = PosePhase.FindStart; side = null; band = ""; bandSamples = 0; recentAngles.clear()
+        lastUsableTime = null; missingLandmarks = false
         attemptCues.clear(); targetReached = false
         assessment = assessment.copy(quality = PoseQuality.NotVisible, phase = phase,
-            cues = listOf(PoseCue.TrackingReset), angle = null, secondary = null, confidence = null, newRep = null)
+            cues = listOf(PoseCue.TrackingReset), angle = null, secondary = null, confidence = null, side = null, newRep = null)
     }
 
     fun analyze(frame: CoachingFrame): PoseAssessment {
         if (lastTime != null && frame.timeMs <= lastTime!!) return assessment.copy(newRep = null)
         if (lastTime != null && frame.timeMs - lastTime!! > 1_000) resetTracking()
+        if (missingLandmarks && lastUsableTime?.let { frame.timeMs - it >= dropoutGraceMs } == true) resetTracking()
         lastTime = frame.timeMs
         val analyzed = assessment.analyzedSamples + 1
         fun unavailable(quality: PoseQuality, cue: PoseCue): PoseAssessment {
             resetTracking()
             assessment = assessment.copy(quality = quality, cues = listOf(cue), analyzedSamples = analyzed)
+            return assessment
+        }
+        fun obscured(): PoseAssessment {
+            if (side == null || lastUsableTime?.let { frame.timeMs - it < dropoutGraceMs } != true) {
+                return unavailable(PoseQuality.NotVisible, PoseCue.Visibility)
+            }
+            missingLandmarks = true
+            band = ""; bandSamples = 0; recentAngles.clear()
+            assessment = assessment.copy(quality = PoseQuality.NotVisible, cues = listOf(PoseCue.Visibility),
+                angle = null, secondary = null, confidence = null, newRep = null, analyzedSamples = analyzed)
             return assessment
         }
         if (!frame.width.isFinite() || !frame.height.isFinite() || frame.width <= 0 || frame.height <= 0) return unavailable(PoseQuality.NotVisible, PoseCue.Visibility)
@@ -112,7 +127,7 @@ class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: L
             point.x.isFinite() && point.y.isFinite() && point.x in (frame.width * 0.01f)..(frame.width * 0.99f) && point.y in (frame.height * 0.01f)..(frame.height * 0.99f)
         fun confidence(left: Boolean): Float = needed(left).minOf { key -> frame.points[key]?.takeIf(::visible)?.confidence ?: 0f }
         val left = side ?: (confidence(true) >= confidence(false))
-        if (confidence(left) < 0.75f) return unavailable(PoseQuality.NotVisible, PoseCue.Visibility)
+        if (confidence(left) < 0.75f) return obscured()
         val ids = joints(left)
         fun point(index: Int) = frame.points.getValue(ids[index])
         val shoulder = point(0); val hip = point(3)
@@ -128,9 +143,6 @@ class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: L
             PoseExercise.Squat -> jointAngle(hip, point(4), point(5))
             else -> jointAngle(shoulder, point(1), point(2))
         } ?: return unavailable(PoseQuality.NotVisible, PoseCue.Visibility)
-        recentAngles.addLast(rawPrimary)
-        if (recentAngles.size > 3) recentAngles.removeFirst()
-        val primary = recentAngles.sorted()[recentAngles.size / 2]
         val secondary = when (exercise) {
             PoseExercise.Squat -> abs(lean)
             PoseExercise.PushUp -> jointAngle(shoulder, hip, point(5)) ?: return unavailable(PoseQuality.NotVisible, PoseCue.Visibility)
@@ -138,6 +150,11 @@ class PoseCoach(private val exercise: PoseExercise, private val startedMonoMs: L
         }
         if (exercise != PoseExercise.PushUp && hip.y - shoulder.y < torso * 0.25f) return unavailable(PoseQuality.CameraAngle, PoseCue.StandingSetup)
         if (exercise == PoseExercise.PushUp && abs(shoulder.y - point(5).y) > abs(shoulder.x - point(5).x) * 0.8f) return unavailable(PoseQuality.CameraAngle, PoseCue.PushUpSetup)
+        lastUsableTime = frame.timeMs
+        missingLandmarks = false
+        recentAngles.addLast(rawPrimary)
+        if (recentAngles.size > 3) recentAngles.removeFirst()
+        val primary = recentAngles.sorted()[recentAngles.size / 2]
         val cues = mutableListOf<PoseCue>()
         when (exercise) {
             PoseExercise.Squat -> if (secondary > 55f) cues += PoseCue.TorsoLean

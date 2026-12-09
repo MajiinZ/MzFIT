@@ -1,13 +1,18 @@
 package com.mlpt.app
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -28,7 +33,9 @@ fun App(
     progressContent: (@Composable (TrainingState) -> Unit)? = null,
     startWorkout: ((String) -> Unit)? = null,
     showBottomNavigation: Boolean = false,
+    platformBackHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     bottomContent: @Composable () -> Unit = {},
+    toolsLabel: String = Destination.Tools.label,
     toolsContent: @Composable (TrainingState) -> Unit = { Text("Training tools are available in the Android app.") },
     poseContent: @Composable () -> Unit = {
         Text("ML · Pose detection", style = MaterialTheme.typography.headlineLarge)
@@ -37,55 +44,77 @@ fun App(
 ) {
     val repository = container.trainingRepository
     val state by repository.state.collectAsState()
-    var destination by remember { mutableStateOf(Destination.Home) }
-    var workoutFocus by remember { mutableStateOf("All") }
+    var destination by rememberSaveable { mutableStateOf(Destination.Home) }
+    var workoutFocus by rememberSaveable { mutableStateOf("All") }
+    var sidebarExpanded by rememberSaveable { mutableStateOf(true) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     TrainingTheme {
+        platformBackHandler(drawer.isOpen || destination != Destination.Home) {
+            if (drawer.isOpen) scope.launch { drawer.close() }
+            else destination = Destination.Home
+        }
         ModalNavigationDrawer(
             drawerState = drawer,
             gesturesEnabled = drawer.isOpen,
             drawerContent = {
-                ModalDrawerSheet(drawerContainerColor = CardSurface) {
-                    Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("MzFit", style = MaterialTheme.typography.headlineLarge, color = Ink)
-                        Text("YOUR PERSONAL TRAINING SPACE", style = MaterialTheme.typography.labelSmall, color = SecondaryText)
-                    }
-                    Destination.entries.forEach { item ->
-                        NavigationDrawerItem(
-                            label = { Text(item.label) }, icon = { Text(item.symbol) },
-                            selected = destination == item,
-                            onClick = { destination = item; scope.launch { drawer.close() } },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Text("A little stronger. Every single day.", Modifier.padding(24.dp), color = Ink)
+                ModalDrawerSheet(
+                    drawerContainerColor = BrandNavy,
+                    drawerContentColor = CardSurface,
+                    drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                ) {
+                    Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        NavigationHeader("Close navigation menu", close = true) { scope.launch { drawer.close() } }
+                        Destination.entries.forEach { item ->
+                            MzFitNavigationItem(item, if (item == Destination.Tools) toolsLabel else item.label, destination == item) {
+                                destination = item
+                                scope.launch { drawer.close() }
+                            }
+                        }
                     }
                 }
             },
         ) {
             BoxWithConstraints(Modifier.fillMaxSize().background(AppBackground).windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val wide = maxWidth >= 840.dp
-                Column(Modifier.fillMaxSize()) {
-                    Surface(color = CardSurface) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { scope.launch { drawer.open() } }) {
-                                androidx.compose.foundation.Canvas(Modifier.size(24.dp).semanticsMenu()) {
-                                    repeat(3) { line -> drawLine(Ink, androidx.compose.ui.geometry.Offset(2.dp.toPx(), (5 + line * 7).dp.toPx()), androidx.compose.ui.geometry.Offset(22.dp.toPx(), (5 + line * 7).dp.toPx()), 2.dp.toPx()) }
+                val showSidebar = wide && sidebarExpanded
+                Row(Modifier.fillMaxSize()) {
+                    if (showSidebar) {
+                        Surface(Modifier.width(216.dp).fillMaxHeight(), color = BrandNavy, contentColor = CardSurface) {
+                            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                NavigationHeader("Hide sidebar") { sidebarExpanded = false }
+                                Destination.entries.forEach { item ->
+                                    MzFitNavigationItem(item, wideNavigationLabel(item, toolsLabel), destination == item) {
+                                        destination = item
+                                    }
                                 }
-                            }
-                            Column(Modifier.padding(start = 12.dp)) {
-                                Text("MzFit", style = MaterialTheme.typography.titleLarge, color = Ink)
-                                Text(destination.label, style = MaterialTheme.typography.labelMedium, color = SecondaryText)
                             }
                         }
                     }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (!showSidebar) {
+                            Surface(color = CardSurface) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    FilledTonalIconButton(onClick = {
+                                        if (wide) sidebarExpanded = true
+                                        else scope.launch { drawer.open() }
+                                    }) {
+                                        NavigationGlyph(if (wide) "Show sidebar" else "Open navigation menu", close = false)
+                                    }
+                                    Text("MzFit", Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleMedium, color = PerformanceBlue)
+                                    Text(if (destination == Destination.Tools) toolsLabel else destination.label,
+                                        Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Ink)
+                                }
+                            }
+                            HorizontalDivider(color = Divider)
+                        }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                         key(destination) {
                             Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                                .padding(if (wide) 40.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                                .padding(horizontal = if (wide) 40.dp else 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                                 if (destination == Destination.Privacy) {
                                     PrivacyScreen()
                                 } else if (state.isLoading) {
@@ -127,10 +156,11 @@ fun App(
                         }
                     }
                     bottomContent()
-                    if (showBottomNavigation) NavigationBar(containerColor = CardSurface, tonalElevation = 0.dp) {
-                        listOf(Triple(Destination.Home, "Today", "⌂"), Triple(Destination.Workouts, "Train", "▤"), Triple(Destination.Profile, "Progress", "↗")).forEach { (target, label, symbol) ->
-                            NavigationBarItem(selected = destination == target, onClick = { destination = target }, icon = { Text(symbol) }, label = { Text(label) })
+                    if (showBottomNavigation && !wide) NavigationBar(containerColor = CardSurface, tonalElevation = 0.dp) {
+                        listOf(Destination.Home to "Today", Destination.Workouts to "Train", Destination.MuscleMap to "Muscles", Destination.Profile to "Progress").forEach { (target, label) ->
+                            NavigationBarItem(selected = destination == target, onClick = { destination = target }, icon = { TrainingNavIcon(target) }, label = { Text(label) })
                         }
+                    }
                     }
                 }
             }
@@ -138,4 +168,52 @@ fun App(
     }
 }
 
-private fun Modifier.semanticsMenu() = this.then(Modifier.semantics { contentDescription = "Open navigation menu" })
+@Composable
+private fun NavigationHeader(action: String, close: Boolean = false, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("MzFit", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = BrandLime)
+        IconButton(onClick = onClick, colors = IconButtonDefaults.iconButtonColors(contentColor = CardSurface)) {
+            NavigationGlyph(action, close)
+        }
+    }
+    HorizontalDivider(Modifier.padding(bottom = 12.dp), color = CardSurface.copy(alpha = .18f))
+}
+
+@Composable
+private fun NavigationGlyph(label: String, close: Boolean) {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp).semantics { contentDescription = label }) {
+        fun line(x1: Int, y1: Int, x2: Int, y2: Int) = drawLine(color,
+            Offset(x1.dp.toPx(), y1.dp.toPx()), Offset(x2.dp.toPx(), y2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+        if (close) {
+            line(6, 6, 18, 18)
+            line(18, 6, 6, 18)
+        } else {
+            line(4, 6, 20, 6)
+            line(4, 12, 20, 12)
+            line(4, 18, 20, 18)
+        }
+    }
+}
+
+@Composable
+private fun MzFitNavigationItem(item: Destination, label: String, selected: Boolean, onClick: () -> Unit) {
+    NavigationDrawerItem(
+        label = { Text(label) }, icon = { TrainingNavIcon(item) }, selected = selected, onClick = onClick,
+        modifier = Modifier.padding(vertical = 2.dp),
+        colors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = BrandLime, selectedTextColor = BrandNavy, selectedIconColor = BrandNavy,
+            unselectedContainerColor = BrandNavy, unselectedTextColor = CardSurface, unselectedIconColor = CardSurface,
+        ),
+    )
+}
+
+private fun wideNavigationLabel(destination: Destination, toolsLabel: String): String = when (destination) {
+    Destination.Home -> "Today"
+    Destination.Workouts -> "Workouts"
+    Destination.MuscleMap -> "Muscle map"
+    Destination.Pose -> "Pose coaching"
+    Destination.Profile -> "Progress"
+    Destination.Tools -> if (toolsLabel == Destination.Tools.label) "Tools" else "Trainers"
+    Destination.Privacy -> "Privacy"
+}

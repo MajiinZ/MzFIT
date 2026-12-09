@@ -70,6 +70,33 @@ class PoseCoachTest {
             assertTrue(run.reps.isEmpty())
         }
     }
+    @Test fun oneMissingLandmarkFramePausesFeedbackAndKeepsTheSameAttempt() {
+        val run = Run(PoseCoach(PoseExercise.Squat, 0))
+        run.feed(squat(170f))
+        run.feed(squat(135f))
+        val usable = run.coach.assessment.usableSamples
+        run.feed(squat(135f) - PoseJoint.LeftAnkle, 1)
+        assertEquals(PoseQuality.NotVisible, run.coach.assessment.quality)
+        assertEquals(PosePhase.Moving, run.coach.assessment.phase)
+        assertEquals(usable, run.coach.assessment.usableSamples)
+        assertNull(run.coach.assessment.angle)
+        assertTrue(run.reps.isEmpty())
+        run.feed(squat(90f))
+        run.feed(squat(135f))
+        run.feed(squat(170f))
+        assertEquals(1, run.coach.assessment.fullReps)
+    }
+    @Test fun aLostLandmarkCannotBridgeTheMotionWhenTheNextFrameArrivesLate() {
+        val run = Run(PoseCoach(PoseExercise.Squat, 0))
+        run.feed(squat(170f))
+        run.feed(squat(135f))
+        run.feed(squat(135f) - PoseJoint.LeftAnkle, 1)
+        run.time += 200
+        run.feed(squat(90f))
+        assertEquals(PosePhase.FindStart, run.coach.assessment.phase)
+        run.feed(squat(170f))
+        assertTrue(run.reps.isEmpty())
+    }
     @Test fun frontalAndCroppedViewsAreNotGradedAsGoodForm() {
         val coach = PoseCoach(PoseExercise.Squat,0)
         val front = squat(170f) + (PoseJoint.RightShoulder to point(800f,150f))

@@ -15,3 +15,12 @@ fun trainingCalendar(sessions: List<TrainingSession>, now: Instant, zone: ZoneId
     return TrainingCalendar(weekStart, dates.count { !it.isBefore(weekStart) },
         (27L downTo 0L).map { CalendarDay(today.minusDays(it), counts[today.minusDays(it)] ?: 0) }, sessions.count { it.completedAtEpochMillis == null })
 }
+
+/** Match the calendar counts exactly, including device timezone and future exclusion. */
+fun sessionsOnDate(sessions: List<TrainingSession>, date: LocalDate, now: Instant, zone: ZoneId): List<TrainingSession> =
+    sessions.filter { session ->
+        session.completedAtEpochMillis?.let { millis ->
+            val instant = Instant.ofEpochMilli(millis)
+            !instant.isAfter(now) && instant.atZone(zone).toLocalDate() == date
+        } ?: false
+    }.sortedByDescending { it.completedAtEpochMillis }

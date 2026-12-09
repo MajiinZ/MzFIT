@@ -1,5 +1,7 @@
 package com.mlpt.feature.training
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,23 +25,23 @@ private fun Heading(eyebrow: String, title: String, subtitle: String) {
 
 @Composable
 private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(22.dp), color = CardSurface, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(24.dp), color = CardSurface, border = BorderStroke(1.dp, Divider.copy(alpha = .65f)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
     }
 }
 
 @Composable
 fun Dashboard(state: TrainingState, wide: Boolean, onBrowse: () -> Unit, onStart: (String) -> Unit) {
-    Heading("Your space to grow", "Let’s move, ${state.profile.name}.", "Small steps. Strong foundations. A practice built around you.")
-    Surface(color = Ink, contentColor = CardSurface, shape = RoundedCornerShape(26.dp)) {
-        Row(Modifier.fillMaxWidth().padding(if (wide) 36.dp else 24.dp), verticalAlignment = Alignment.CenterVertically) {
+    Heading("Your space to grow", "Welcome, ${state.profile.name}", "Small steps. Strong foundations. A practice built around you.")
+    Surface(color = BrandNavy, contentColor = CardSurface, shape = RoundedCornerShape(28.dp)) {
+        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(BrandNavy, HeroAccent))).padding(if (wide) 36.dp else 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("YOUR NEXT SESSION", style = MaterialTheme.typography.labelMedium, color = SoftBlue)
                 Text(state.plans.first().title, style = MaterialTheme.typography.headlineLarge)
                 Text("${state.plans.first().minutes} min / ${state.plans.first().bodyPart} / ${state.plans.first().exercises.size} exercises", color = SoftBlue)
                 Text("Show up for yourself.\nWe’ll take it one rep at a time.")
                 Button(onClick = { onStart(state.plans.first().id) },
-                    colors = ButtonDefaults.buttonColors(containerColor = PerformanceBlue, contentColor = CardSurface)) { Text("Start your session  →") }
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandLime, contentColor = BrandNavy)) { Text("Start your session  →") }
             }
             if (wide) Box(Modifier.size(150.dp).background(HeroAccent, RoundedCornerShape(75.dp)), contentAlignment = Alignment.Center) {
                 Text("01", style = MaterialTheme.typography.displayMedium, color = SoftBlue)

@@ -1,5 +1,6 @@
 package com.mlpt.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -43,7 +44,7 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
 }
 
 @Composable internal fun StudioCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = CardSurface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = CardSurface, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, Divider.copy(alpha = .65f)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
@@ -66,20 +67,27 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(now.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, MMM d")), color = SecondaryText, style = MaterialTheme.typography.labelLarge)
-            Text("Let’s train, ${training.profile.name}.", style = MaterialTheme.typography.headlineLarge)
+            Text("Welcome, ${training.profile.name}", style = MaterialTheme.typography.headlineLarge)
         }
-        Surface(color = SoftBlue, shape = RoundedCornerShape(18.dp)) { Text("LOCAL\n& PRIVATE", Modifier.padding(12.dp), style = MaterialTheme.typography.labelSmall, color = PerformanceBlue) }
+        Surface(color = SoftBlue, shape = RoundedCornerShape(18.dp)) { Text("ON DEVICE", Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.labelSmall, color = PerformanceBlue) }
     }
     val plan = studio.draft?.plan ?: scheduled.firstOrNull()?.plan ?: studio.routines.firstOrNull()?.plan ?: training.plans.first()
     Surface(color = BrandNavy, contentColor = CardSurface, shape = RoundedCornerShape(28.dp)) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(BrandNavy, HeroAccent))).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(if (studio.draft != null) "PICK UP WHERE YOU LEFT OFF" else if (scheduled.isNotEmpty()) "ON YOUR SCHEDULE TODAY" else "YOUR NEXT WORKOUT", color = BrandLime, style = MaterialTheme.typography.labelLarge)
-            Text(plan.title, style = MaterialTheme.typography.headlineLarge)
-            Text("${plan.exercises.size} exercises · ${plan.exercises.sumOf { it.sets }} planned sets · ${plan.minutes} min", color = CardSurface.copy(alpha = .8f))
-            Text(if (studio.draft != null) "${studio.draft!!.completedSets} of ${studio.draft!!.totalSets} sets logged. Your draft is saved on this phone." else "Log each set, see your previous session, and build a history you can use.", color = CardSurface.copy(alpha = .8f))
+            Text(plan.title, style = MaterialTheme.typography.displaySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("${plan.minutes} min", "${plan.exercises.size} exercises", "${plan.exercises.sumOf { it.sets }} sets").forEach { metric ->
+                    Surface(color = CardSurface.copy(alpha = .09f), shape = RoundedCornerShape(10.dp)) {
+                        Text(metric, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = CardSurface, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            Text(if (studio.draft != null) "${studio.draft!!.completedSets} of ${studio.draft!!.totalSets} sets logged. Your draft is saved on this phone." else "A little stronger, one session at a time.", color = CardSurface.copy(alpha = .8f))
             Button(onClick = { onStart(plan.id) }, enabled = studio.ready && !studio.busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandLime, contentColor = BrandNavy)) { Text(if (studio.draft != null) "Resume workout →" else "Start workout →", fontWeight = FontWeight.Bold) }
-            TextButton(onClick = onBrowse, colors = ButtonDefaults.textButtonColors(contentColor = CardSurface)) { Text("Your routines & workout library") }
+            TextButton(onClick = onBrowse, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = CardSurface)) { Text("Your routines & workout library") }
         }
     }
     if (studio.draft == null) StudioCard {
@@ -89,7 +97,26 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
     }
     if (planner) RoutinePlanner(onReview = { suggested = it; planner = false }, onClose = { planner = false })
     suggested?.let { RoutineEditor(it, app.studio, onClose = { suggested = null }) }
-    WeekProgress(calendar, training.profile.weeklyTarget)
+    var recentWorkoutId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val latestWorkout = training.sessions
+        .mapNotNull { workout ->
+            workout.completedAtEpochMillis?.takeIf { it <= now.toEpochMilli() }?.let { workout to it }
+        }
+        .maxByOrNull { it.second }
+    latestWorkout?.let { (workout, millis) -> StudioCard {
+        Text("Last workout", style = MaterialTheme.typography.titleLarge)
+        Text(workout.title, style = MaterialTheme.typography.titleMedium)
+        val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+        Text("${date.format(DateTimeFormatter.ofPattern("EEE, MMM d"))} · ${workout.exerciseCount} exercises", color = SecondaryText)
+        OutlinedButton(onClick = { recentWorkoutId = workout.id }) { Text("Review workout") }
+    } }
+    val recentWorkout = training.sessions.firstOrNull { it.id == recentWorkoutId }
+    recentWorkout?.completedAtEpochMillis?.let { millis ->
+        val zone = ZoneId.systemDefault()
+        WorkoutDayDetails(Instant.ofEpochMilli(millis).atZone(zone).toLocalDate(), listOf(recentWorkout),
+            studio.performances, prefs.pounds, zone) { recentWorkoutId = null }
+    }
+    WorkoutCalendar(calendar, training, studio.performances, prefs.pounds, now)
     if (scheduled.size > 1) StudioCard {
         Text("Also on your schedule", style = MaterialTheme.typography.titleLarge)
         scheduled.drop(1).forEach { routine -> OutlinedButton(onClick = { onStart(routine.plan.id) }, enabled = studio.draft == null) { Text(routine.plan.title) } }
@@ -104,29 +131,6 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
         Text("Know the movement", style = MaterialTheme.typography.titleLarge)
         Text("Explore the muscle map for exercise guides and lift animations. Use ML pose coaching for experimental squat, push-up and curl feedback.", color = SecondaryText)
         OutlinedButton(onClick = onBrowse) { Text("Explore your training options") }
-    }
-}
-
-@Composable internal fun WeekProgress(calendar: TrainingCalendar, target: Int) {
-    StudioCard {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("This week", style = MaterialTheme.typography.titleLarge)
-            Text("${calendar.thisWeek} / $target", color = PerformanceBlue, style = MaterialTheme.typography.titleLarge)
-        }
-        LinearProgressIndicator(progress = { (calendar.thisWeek.toFloat() / target.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp), gapSize = 0.dp)
-        Text("Week of ${calendar.weekStart.format(DateTimeFormatter.ofPattern("MMM d"))} · Monday–Sunday · Local time", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-        Text("28 days of showing up", style = MaterialTheme.typography.titleMedium)
-        calendar.days.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                week.forEach { day ->
-                    Box(Modifier.weight(1f).aspectRatio(1f).background(if (day.count > 0) PerformanceBlue else SoftBlue, RoundedCornerShape(8.dp))
-                        .semantics { contentDescription = "${day.date}: ${day.count} completed workouts" }, contentAlignment = Alignment.Center) {
-                        Text(day.date.dayOfMonth.toString(), color = if (day.count > 0) CardSurface else SecondaryText, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-        if (calendar.undated > 0) Text("${calendar.undated} older sessions have no date and aren’t included in the calendar.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -163,6 +167,7 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
         Button(onClick = { editor = SavedRoutine(WorkoutPlan(java.util.UUID.randomUUID().toString(), "", "Strength", 45, "", emptyList())) }, enabled = !state.busy) { Text("+ Create routine") }
         OutlinedButton(onClick = onMuscles) { Text("Muscle map & guides") }
         ImportRoutineButton(enabled = !state.busy, onImported = { editor = it })
+        TrainerPilotInboxButton(enabled = !state.busy, reviewRoutine = { editor = it })
     }
     StudioCard {
         Text("Not sure where to start?", style = MaterialTheme.typography.titleLarge)
@@ -300,7 +305,7 @@ private fun previousBest(sets: List<PerformanceSet>, name: String) = sets.filter
     var volume by rememberSaveable { mutableStateOf(false) }
     var sessionLimit by rememberSaveable { mutableStateOf(12) }
     LaunchedEffect(Unit) { app.studio.refreshHistory() }
-    WeekProgress(trainingCalendar(training.sessions, now, ZoneId.systemDefault()), training.profile.weeklyTarget)
+    WorkoutCalendar(trainingCalendar(training.sessions, now, ZoneId.systemDefault()), training, state.performances, prefs.pounds, now)
     state.performances.maxOfOrNull { it.workoutId }?.let { WorkoutReviewCard(state.performances, it, prefs.pounds) }
     val records = remember(state.performances) { liftRecords(state.performances) }
     StudioCard {

@@ -21,4 +21,22 @@ class TrainingCalendarTest {
         val calendar = trainingCalendar(listOf(session(1, "2026-11-01T08:30:00Z"), session(2, "2026-11-01T09:30:00Z")), Instant.parse("2026-11-01T12:00:00Z"), ZoneId.of("America/Los_Angeles"))
         assertEquals(2, calendar.thisWeek); assertEquals(2, calendar.days.last().count)
     }
+
+    @Test fun dateDetailsUseLocalDayAndSortNewestFirst() {
+        val now = Instant.parse("2026-11-17T12:00:00Z")
+        val sessions = listOf(session(1, "2026-11-17T07:30:00Z"), session(2, "2026-11-16T09:00:00Z"), session(3, null), session(4, "2026-11-17T09:00:00Z"))
+        val result = sessionsOnDate(sessions, LocalDate.of(2026,11,16), now, ZoneId.of("America/Los_Angeles"))
+        assertEquals(listOf(1,2), result.map { it.id })
+    }
+    @Test fun detailCountsAgreeAcrossDaylightSavingTransition() {
+        val now = Instant.parse("2026-11-01T12:00:00Z")
+        val sessions = listOf(session(1,"2026-11-01T08:30:00Z"),session(2,"2026-11-01T09:30:00Z"),session(3,"2026-11-02T09:00:00Z"))
+        val zone = ZoneId.of("America/Los_Angeles")
+        val calendar = trainingCalendar(sessions,now,zone)
+        calendar.days.forEach { assertEquals(it.count,sessionsOnDate(sessions,it.date,now,zone).size) }
+        assertEquals(listOf(2,1), sessionsOnDate(sessions,LocalDate.of(2026,11,1),now,zone).map { it.id })
+    }
+    @Test fun emptyDayDoesNotInventSessions() {
+        assertTrue(sessionsOnDate(listOf(session(1,null)),LocalDate.of(2026,11,1),Instant.parse("2026-11-02T12:00:00Z"),ZoneOffset.UTC).isEmpty())
+    }
 }

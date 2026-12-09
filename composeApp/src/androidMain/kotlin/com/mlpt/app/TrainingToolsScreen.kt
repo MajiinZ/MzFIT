@@ -29,7 +29,7 @@ import java.util.Locale
 @Composable
 fun RestTimerCard(timer: RestTimer, defaultSeconds: Int) {
     val state by timer.state.collectAsState()
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = CardSurface, contentColor = Ink)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Rest between sets", style = MaterialTheme.typography.titleLarge)
             Text(if (state.finished) "Rest finished · Ready for your next set" else "%d:%02d".format(state.remaining / 60, state.remaining % 60), style = MaterialTheme.typography.headlineMedium)
@@ -56,7 +56,7 @@ fun TrainingToolsScreen(state: TrainingState, app: TrainingApplication) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) app.exportHistory(uri) }
     Text("Tools for your training", style = MaterialTheme.typography.headlineLarge)
     RestTimerCard(app.restTimer, prefs.restSeconds)
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = CardSurface, contentColor = Ink)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Your preferences", style = MaterialTheme.typography.titleLarge)
             Text("Default rest: ${prefs.restSeconds} seconds")
@@ -88,7 +88,7 @@ fun TrainingToolsScreen(state: TrainingState, app: TrainingApplication) {
         }
     }
     if (visible < state.sessions.size) TextButton(onClick = { visible += 10 }) { Text("Show more workouts") }
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = CardSurface, contentColor = Ink)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Your local data", style = MaterialTheme.typography.titleLarge)
             Text("${state.sessions.size} completed workouts · Profile, journal and pose logs stored on this device. Uninstalling or clearing app storage removes them.")

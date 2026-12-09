@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import com.mlpt.shared.*
 import java.io.File
 import kotlin.test.Test
@@ -58,6 +60,27 @@ class PoseUiTest {
             scene.render(300_000_000).close(); scene.render(400_000_000).close()
             assertEquals(1, starts, "Rotating must not create another camera composition")
             assertEquals(0, stops, "Rotating must not dispose the active camera composition")
+        } finally { scene.close() }
+    }
+
+    @Test fun changingFeedbackKeepsThePortraitCameraViewportStable() {
+        val feedback = mutableStateOf(PoseAssessment(quality = PoseQuality.NotVisible))
+        val cameraSizes = mutableListOf<IntSize>()
+        val scene = ImageComposeScene(420, 900) {
+            TrainingTheme {
+                PoseSessionView(PoseExercise.Squat, feedback.value, "Camera ready", {}, {}, {}) { modifier ->
+                    Box(modifier.onSizeChanged { cameraSizes += it })
+                }
+            }
+        }
+        try {
+            scene.render().close()
+            assertTrue(cameraSizes.single().height > 0)
+            feedback.value = PoseAssessment(quality = PoseQuality.WithinChecks, phase = PosePhase.Moving,
+                angle = 115f, side = "Left", cues = emptyList())
+            scene.render(100_000_000).close()
+            scene.render(200_000_000).close()
+            assertEquals(1, cameraSizes.size)
         } finally { scene.close() }
     }
 }

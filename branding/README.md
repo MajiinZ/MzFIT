@@ -14,3 +14,5 @@ The surrounding background is `#02021D`, sampled from the source image's top-lef
 Implementation follows Android's [adaptive icon guidance](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive) and [SplashScreen API](https://developer.android.com/reference/androidx/core/splashscreen/SplashScreen), using cached AndroidX core-splashscreen 1.0.1 for API 26+ compatibility. This change applies launcher/splash resources to Android; the shared app header also displays MzFit.
 
 Android 0.6.1 was built, installed and cold-launched on the Samsung SM-S938U. The splash was checked visually on-device. Drawable wrappers scale to their assigned bounds rather than imposing fixed layer sizes, preventing the system splash mask from clipping the logo. Android lint has no errors; themed monochrome launcher icons are not included in this artwork update.
+
+Desktop uses the same Android artwork: `mzfit-desktop.ico` embeds the existing 48–192 px launcher PNGs; `mzfit-desktop.icns` contains the 512 px store PNG; Linux uses that PNG directly. The desktop window loads `composeApp/src/desktopMain/resources/mzfit-icon.png`. Artwork is preserved without redesign.

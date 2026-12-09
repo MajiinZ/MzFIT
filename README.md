@@ -152,7 +152,7 @@ Pose coaching uses **experimental 2D angle heuristics**, not a validated assessm
 
 ## Testing
 
-The Android **0.9.2** validation completed on **December 3, 2026**, with **90 automated tests passing**: 64 shared/JVM tests and 26 Android instrumentation tests. The guided routine UI and 150% font-size navigation were also checked on the emulator. See the [latest release evidence](docs/RELEASE_0_9_2.md).
+The Android **0.9.3** validation completed on **December 7, 2026**, with **94 automated tests passing**: 65 shared/JVM tests and 29 Android instrumentation tests. Signed release packaging and lint also passed. Store submission and 16 KB runtime acceptance remain pending. See the [latest release evidence](docs/RELEASE_0_9_3.md).
 
 ```sh
 # Shared behavior and UI tests

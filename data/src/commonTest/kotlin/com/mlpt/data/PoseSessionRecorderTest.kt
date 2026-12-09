@@ -57,4 +57,31 @@ class PoseSessionRecorderTest {
         assertEquals(0,recorder.state.value.feedback.analyzedSamples)
         assertTrue(store.logs.getValue("session").observations.single().cues.contains(PoseCue.TrackingReset.name))
     }
+
+    @Test fun cameraStallClearsAnAttemptAlreadyPausedForVisibility() = runTest {
+        var now = 0L
+        val recorder = PoseSessionRecorder(Store(), backgroundScope, { 10_000 + now }, { now }, { "session" })
+        runCurrent()
+        assertTrue(recorder.start(PoseExercise.Squat))
+        val standing = mapOf(
+            PoseJoint.LeftShoulder to PosePoint(500f, 160f, 0.99f),
+            PoseJoint.LeftHip to PosePoint(500f, 380f, 0.99f),
+            PoseJoint.LeftKnee to PosePoint(500f, 600f, 0.99f),
+            PoseJoint.LeftAnkle to PosePoint(500f, 850f, 0.99f),
+        )
+        repeat(3) {
+            now += 100
+            recorder.onFrame(CoachingFrame(now, 1000f, 1000f, standing))
+        }
+        assertEquals(PosePhase.Ready, recorder.state.value.feedback.phase)
+        now += 100
+        recorder.onFrame(CoachingFrame(now, 1000f, 1000f, standing - PoseJoint.LeftAnkle))
+        assertEquals(PoseQuality.NotVisible, recorder.state.value.feedback.quality)
+        assertEquals(PosePhase.Ready, recorder.state.value.feedback.phase)
+
+        now += 1_001
+        recorder.checkTrackingFreshness()
+        assertEquals(PosePhase.FindStart, recorder.state.value.feedback.phase)
+        assertEquals(listOf(PoseCue.TrackingReset), recorder.state.value.feedback.cues)
+    }
 }

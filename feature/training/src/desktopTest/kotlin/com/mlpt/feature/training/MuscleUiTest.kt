@@ -76,14 +76,18 @@ class MuscleUiTest {
             }
         }
         try { File(directory, "muscle-atlas-review.png").writeBytes(atlas.png()) } finally { atlas.close() }
-        LiftMotion.entries.chunked(4).forEachIndexed { page, motions ->
-            val scene = ImageComposeScene(680, 1320) {
+        LiftMotion.entries.chunked(6).forEachIndexed { page, motions ->
+            val scene = ImageComposeScene(800, 1560) {
                 TrainingTheme {
                     Column(Modifier.fillMaxSize().background(AppBackground).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         motions.forEach { motion ->
                             Text(exerciseLibrary.first { it.motion == motion }.name)
                             Row {
-                                listOf(0f, 1f).forEach { position -> Canvas(Modifier.size(320.dp, 260.dp)) { drawLiftScene(motion, liftPoseAt(motion, position)) } }
+                                listOf(0f, .5f, 1f).forEach { position ->
+                                    Canvas(Modifier.size(256.dp, 208.dp)) {
+                                        scale(.8f, .8f, Offset.Zero) { drawLiftScene(motion, liftPoseAt(motion, position)) }
+                                    }
+                                }
                             }
                         }
                     }

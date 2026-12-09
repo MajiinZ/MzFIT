@@ -99,15 +99,15 @@ internal fun DrawScope.drawMuscleAtlas(back: Boolean, selected: MuscleGroup) {
         val active = region.muscle == selected
         val left = points.minOf { it.x }; val right = points.maxOf { it.x }
         val top = points.minOf { it.y }; val bottom = points.maxOf { it.y }
-        if (active) drawPath(path, Color(0xFF2DB66E).copy(alpha = 0.16f), style = Stroke(9f))
+        if (active) drawPath(path, Color(0xFFC9F477).copy(alpha = 0.22f), style = Stroke(9f))
         drawPath(path, Brush.linearGradient(
-            if (active) listOf(Color(0xFF5DD59A), Color(0xFF14855A), Color(0xFF075137))
-            else listOf(Color(0xFFC4D5CB), Color(0xFF8FA99B), Color(0xFF6E897B)),
+            if (active) listOf(Color(0xFFE1FA9B), Color(0xFF91C855), Color(0xFF43793D))
+            else listOf(Color(0xFFB3C6BA), Color(0xFF819E90), Color(0xFF516F62)),
             Offset(left, top), Offset(right, bottom)))
-        drawPath(path, if (active) Color(0xFFA9EBC1) else Color.White.copy(alpha = 0.9f), style = Stroke(if (active) 1.7f else 1.2f))
+        drawPath(path, if (active) Color(0xFFE9FFAC) else Color(0xFFE8F2EA).copy(alpha = 0.75f), style = Stroke(if (active) 1.7f else 1.2f))
         // Fine fiber directions remain inside each selectable anatomical contour.
         clipPath(path) {
-            val fiber = if (active) Color(0xFFE1FFEC).copy(alpha = 0.32f) else Color(0xFF426B55).copy(alpha = 0.24f)
+            val fiber = if (active) Color(0xFF25482A).copy(alpha = 0.38f) else Color(0xFF426B55).copy(alpha = 0.24f)
             val mirrored = (left + right) / 2 > 150f
             val outer = if (mirrored) right else left
             val inner = if (mirrored) left else right

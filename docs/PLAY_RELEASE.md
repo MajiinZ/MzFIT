@@ -1,10 +1,10 @@
 # MzFit Google Play release
 
-Prepared November 23, 2026. This is a submission checklist, not a declaration of store approval.
+Updated December 7, 2026. This is a submission checklist, not a declaration of store approval.
 
 ## Implemented
 
-- Android compile/target SDK 36, version 0.8.0 (code 10).
+- Android compile/target SDK 36, version 0.9.3 (code 14).
 - AGP 8.13.2 / Gradle 8.14.3; release build is non-debuggable.
 - Explicit cloud-backup and device-transfer exclusions for app-private records.
 - Local upload signing via ignored `signing.properties`. Release tasks fail when signing configuration is absent.
@@ -13,7 +13,7 @@ Prepared November 23, 2026. This is a submission checklist, not a declaration of
 - Publishable policy source: `docs/PRIVACY.md` and ready-to-host `docs/privacy.html` (hosting still required).
 - Native ELF compatibility checker: `python scripts/check_native_alignment.py <bundle.aab>`.
 
-Validation evidence: [PLAY_VALIDATION.md](PLAY_VALIDATION.md).
+Latest validation evidence: [0.9.3 release](RELEASE_0_9_3.md). Historical preparation: [PLAY_VALIDATION.md](PLAY_VALIDATION.md).
 
 ## Signing and build
 
@@ -25,7 +25,7 @@ This production-signed app will not update an existing debug-signed installation
 
 ## Owner setup still required
 
-- Create/verify a Play Console developer account and confirm developer identity/contact information.
+- Create/verify a personal Play Console developer account and confirm developer identity/contact information (owner confirmed December 7 that the account has not been created).
 - Confirm permanent package name `com.mlpt.app` before first upload.
 - Choose a public support email and a private contact route for sensitive privacy requests. Current in-app link uses public GitHub issues and warns against sharing sensitive information.
 - Publish `docs/privacy.html` at a stable public HTTPS page (not a PDF or login-gated URL), and put it in Play Console.

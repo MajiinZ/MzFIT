@@ -2,17 +2,14 @@ package com.mlpt.app.storage
 
 import com.mlpt.data.SavedRoutine
 import com.mlpt.data.validateRoutine
+import com.mlpt.data.encodePortableRoutine
 import org.json.JSONObject
 import java.io.InputStream
 
 /** Portable routines intentionally exclude personal schedules and all performance/history data. */
 internal object RoutineFile {
     const val maxBytes = 256 * 1024
-    fun encode(routine: SavedRoutine): String {
-        validateRoutine(routine)
-        return JSONObject().put("format", "mzfit-routine-1")
-            .put("routine", JSONObject(StudioJson.routine(routine.copy(days = emptySet())))).toString(2)
-    }
+    fun encode(routine: SavedRoutine): String = encodePortableRoutine(routine)
     fun read(input: InputStream, newId: String): SavedRoutine {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)

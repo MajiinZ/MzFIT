@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.update
 /** Demo only: changes last for the current app process. Replace at the DI boundary. */
 class InMemoryTrainingRepository(savedProfile: ClientProfile? = null, savedSessions: List<TrainingSession> = emptyList()) : TrainingRepository {
     private val mutable = MutableStateFlow(TrainingState(
-        profile = savedProfile ?: ClientProfile("Alex", "Build strength & consistency", 3),
+        profile = savedProfile ?: ClientProfile("Zak", "Build strength & consistency", 3),
         sessions = savedSessions,
         plans = listOf(
             WorkoutPlan("strength", "Foundations of strength", "Strength", 45,

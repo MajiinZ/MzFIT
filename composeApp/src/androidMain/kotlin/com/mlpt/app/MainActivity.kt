@@ -3,6 +3,7 @@ package com.mlpt.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.*
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
                             ?: app.trainingRepository.state.value.plans.find { it.id == id }
                         if (plan != null) app.studio.start(plan, preferences.pounds)
                     }
-                }, showBottomNavigation = true, bottomContent = { CompactRestBar(app) },
+                }, showBottomNavigation = true, platformBackHandler = { enabled, action -> BackHandler(enabled = enabled, onBack = action) }, bottomContent = { CompactRestBar(app) },
                 toolsContent = { TrainingToolsScreen(it, app) })
         }
     }

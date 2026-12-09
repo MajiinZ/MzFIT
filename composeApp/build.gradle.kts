@@ -51,6 +51,7 @@ kotlin {
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.coroutines.swing)
+            implementation("org.json:json:20240303")
         }
     }
 }
@@ -68,9 +69,13 @@ android {
         applicationId = "com.mlpt.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.9.2"
+        versionCode = 15
+        versionName = "0.9.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    sourceSets.named("debug") {
+        manifest.srcFile("src/androidDebug/AndroidManifest.xml")
+        res.srcDir("src/androidDebug/res")
     }
     signingConfigs {
         if (hasReleaseKeys) create("upload") {
@@ -97,8 +102,12 @@ compose.desktop {
         mainClass = "com.mlpt.app.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
-            packageName = "MlPtApp"
+            if (System.getProperty("os.name").startsWith("Windows")) modules("jdk.crypto.mscapi")
+            packageName = "MzFit"
             packageVersion = "1.0.0"
+            windows { iconFile.set(rootProject.file("branding/mzfit-desktop.ico")) }
+            macOS { iconFile.set(rootProject.file("branding/mzfit-desktop.icns")) }
+            linux { iconFile.set(rootProject.file("branding/mzfit-store-icon-512.png")) }
         }
     }
 }
