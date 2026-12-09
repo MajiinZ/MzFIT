@@ -19,7 +19,7 @@ class TrainingStudioTest {
         override suspend fun deleteRoutine(id: String) { snapshot = snapshot.copy(routines = snapshot.routines.filterNot { it.plan.id == id }) }
         override suspend fun saveDraft(draft: WorkoutDraft) { gate?.await(); check(!failDraft); snapshot = snapshot.copy(draft = draft) }
         override suspend fun discardDraft(id: String) { snapshot = snapshot.copy(draft = null) }
-        override suspend fun finish(draft: WorkoutDraft, endedAt: Long): Int {
+        override suspend fun finish(draft: WorkoutDraft, endedAt: Long, reportConnection: String?): Int {
             check(!failFinish)
             val id = completed.getOrPut(draft.id) { completed.size + 1 }; snapshot = snapshot.copy(draft = null); return id
         }

@@ -41,6 +41,10 @@ export function createSync(db, hostedAccounts = null) {
       id TEXT PRIMARY KEY, client TEXT NOT NULL REFERENCES clients(id),
       body TEXT NOT NULL, created INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS completions (
+      assignment TEXT NOT NULL REFERENCES routines(id), session TEXT NOT NULL,
+      finished INTEGER NOT NULL, PRIMARY KEY(assignment, session)
+    );
     CREATE INDEX IF NOT EXISTS clients_by_trainer ON clients(trainer);
     CREATE INDEX IF NOT EXISTS invites_by_client ON invitations(client);
     CREATE INDEX IF NOT EXISTS routines_by_client ON routines(client, created);
@@ -169,6 +173,33 @@ export function createSync(db, hostedAccounts = null) {
         const id = randomUUID();
         db.prepare('INSERT INTO routines VALUES (?, ?, ?, ?)').run(id, client.id, body, Date.now());
         return json(201, { id });
+      }
+      const completion = /^\/routines\/([a-f0-9-]{36})\/completions$/.exec(path);
+      if (req.method === 'POST' && completion) {
+        const client = requireActor('clients', req);
+        const id = completion[1];
+        if (!db.prepare('SELECT id FROM routines WHERE id = ? AND client = ?').get(id, client)) {
+          throw new RequestError(404, 'Assignment unavailable.');
+        }
+        const { session, finished } = await readBody(req) ?? {};
+        if (typeof session !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(session) ||
+            !Number.isSafeInteger(finished) || finished <= 0 || finished > 8640000000000000) {
+          throw new RequestError(400, 'Invalid workout completion.');
+        }
+        db.prepare('INSERT INTO completions (assignment, session, finished) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+          .run(id, session, finished);
+        return json(200, { received: true });
+      }
+      if (req.method === 'GET' && assignment) {
+        const trainer = requireActor('trainers', req);
+        if (!db.prepare('SELECT id FROM clients WHERE id = ? AND trainer = ?').get(assignment[1], trainer)) {
+          throw new RequestError(404, 'Client unavailable.');
+        }
+        const rows = db.prepare(`SELECT json_extract(r.body, '$.routine.plan.title') AS title,
+          MAX(c.finished) AS latest, COUNT(c.session) AS total FROM routines r
+          LEFT JOIN completions c ON c.assignment = r.id WHERE r.client = ?
+          GROUP BY r.id ORDER BY latest DESC, r.created DESC, r.id`).all(assignment[1]);
+        return json(200, rows);
       }
       if (req.method === 'GET' && path === '/routines') {
         const client = requireActor('clients', req);

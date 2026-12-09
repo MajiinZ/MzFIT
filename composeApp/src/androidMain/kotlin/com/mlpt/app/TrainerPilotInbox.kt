@@ -24,7 +24,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 
-private fun pilotRequest(origin: String, path: String, token: String? = null, payload: JSONObject? = null): String {
+internal fun pilotRequest(origin: String, path: String, token: String? = null, payload: JSONObject? = null): String {
     val connection = URI.create(origin + path).toURL().openConnection() as HttpURLConnection
     try {
         connection.connectTimeout = 5000
@@ -38,7 +38,7 @@ private fun pilotRequest(origin: String, path: String, token: String? = null, pa
             connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
         }
         val status = connection.responseCode
-        if (status == 404 && payload != null) throw PilotConnectionError("This invitation has expired or already been used. Ask your trainer for a new one.")
+        if (status == 404 && path == "/invitations/accept") throw PilotConnectionError("This invitation has expired or already been used. Ask your trainer for a new one.")
         if (status == 401) throw PilotConnectionError("This connection has expired. Disconnect and ask your trainer for a new invitation.")
         check(status == 200)
         return connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
@@ -99,10 +99,13 @@ internal fun TrainerPilotInboxButton(enabled: Boolean, reviewRoutine: (SavedRout
         val current = checkNotNull(access)
         routines = withContext(Dispatchers.IO) {
             val assigned = JSONArray(pilotRequest(current.origin, "/routines", token = current.credential))
-            List(assigned.length()) { index ->
+            val plans = List(assigned.length()) { index ->
                 val item = assigned.getJSONObject(index)
                 RoutineFile.decode(item.getJSONObject("routine").toString(), item.getString("id"))
             }
+            check(preferences.edit().putStringSet("assignments", plans.map { it.plan.id }.toSet())
+                .putString("assignment-connection", current.code()).commit())
+            plans
         }
     }
 
@@ -118,7 +121,7 @@ internal fun TrainerPilotInboxButton(enabled: Boolean, reviewRoutine: (SavedRout
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (access == null) {
                     Text("Paste the full one-time invitation code from your trainer.")
-                    Text("Trainer sync downloads assigned routines. Workout history and camera data stay outside trainer sync.",
+                    Text("Download assigned routines and choose whether to share the finish time when you save each workout. Sets, notes and camera data stay on your phone.",
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(invitation, { invitation = it.trim().take(320) },
                         modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Invitation code") },
@@ -163,7 +166,9 @@ internal fun TrainerPilotInboxButton(enabled: Boolean, reviewRoutine: (SavedRout
         text = { Text("You’ll need a new invitation to reconnect. Routines you’ve already saved stay in MzFit.") },
         confirmButton = {
             TextButton(onClick = {
-                preferences.edit().remove("client-token").remove("client-access").apply()
+                val previous = access
+                preferences.edit().clear().apply()
+                if (previous != null) (context.applicationContext as TrainingApplication).completionReports.forget(previous)
                 access = null
                 routines = emptyList()
                 error = null

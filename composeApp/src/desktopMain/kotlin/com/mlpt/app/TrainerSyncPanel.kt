@@ -28,6 +28,8 @@ import javax.net.ssl.TrustManagerFactory
 
 private data class SyncClient(val id: String, val name: String)
 
+private data class AssignmentProgress(val title: String, val latest: Long?, val total: Int)
+
 private class TrainerSync(private val access: TrainerSyncAccess) {
     private val windowsTls by lazy {
         val roots = KeyStore.getInstance("Windows-ROOT").apply { load(null, null) }
@@ -71,6 +73,14 @@ private class TrainerSync(private val access: TrainerSyncAccess) {
         return List(response.length()) { index ->
             val client = response.getJSONObject(index)
             SyncClient(client.getString("id"), client.getString("name"))
+        }
+    }
+
+    fun progress(client: SyncClient): List<AssignmentProgress> {
+        val rows = JSONArray(request("/clients/${client.id}/routines"))
+        return List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            AssignmentProgress(row.getString("title"), if (row.isNull("latest")) null else row.getLong("latest"), row.getInt("total"))
         }
     }
 
@@ -146,12 +156,15 @@ private fun ConnectedTrainerSyncPanel(plans: List<WorkoutPlan>, access: TrainerS
         }
     }
 
+    var revision by remember { mutableIntStateOf(0) }
+
     fun refresh() = runSync {
         clients = withContext(Dispatchers.IO) { api.clients() }
         if (clients.none { it.id == selectedId }) {
             selectedId = clients.firstOrNull()?.id
             invitation = null
         }
+        revision++
         ready = true
     }
     LaunchedEffect(api) { refresh() }
@@ -209,6 +222,29 @@ private fun ConnectedTrainerSyncPanel(plans: List<WorkoutPlan>, access: TrainerS
         }
     }
     val client = clients.firstOrNull { it.id == selectedId } ?: return
+    key(client.id) {
+        var rows by remember { mutableStateOf<List<AssignmentProgress>?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        LaunchedEffect(revision) {
+            failed = false
+            try {
+                rows = withContext(Dispatchers.IO) { api.progress(client) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+            }
+        }
+        Text("Workout completions · ${client.name}", style = MaterialTheme.typography.titleLarge)
+        if (failed) Text("Couldn’t update completions. Refresh the roster to retry.")
+        else if (rows == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if (rows!!.isEmpty()) Text("No assignments yet.")
+        rows.orEmpty().forEach { row ->
+            val latest = row.latest?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) }
+            Text(if (latest == null) "${row.title} · No completion reported" else
+                "${row.title} · Last completed $latest · ${row.total} reported")
+        }
+    }
     Text("Assign to ${client.name}", style = MaterialTheme.typography.headlineMedium)
     if (plans.isEmpty()) Text("Create a routine to assign it to this client.")
     plans.forEach { plan ->
@@ -219,6 +255,7 @@ private fun ConnectedTrainerSyncPanel(plans: List<WorkoutPlan>, access: TrainerS
                 FilledTonalButton(enabled = !busy, onClick = {
                     runSync {
                         withContext(Dispatchers.IO) { api.assign(client, plan) }
+                        revision++
                         status = "${plan.title} is available in ${client.name}’s Android inbox."
                     }
                 }) { Text("Send to Android") }

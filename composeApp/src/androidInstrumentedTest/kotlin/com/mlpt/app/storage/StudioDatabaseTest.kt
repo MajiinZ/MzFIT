@@ -47,6 +47,27 @@ class StudioDatabaseTest {
         assertEquals(3, export.getJSONArray("workout_details").getJSONObject(0).getInt("completed_sets"))
         assertEquals(1, export.getJSONArray("completed_workouts").length())
     }
+    @Test fun optedInCompletionSurvivesReopenAndRetriesDoNotDuplicateIt() = runBlocking {
+        database.writableDatabase.apply { execSQL("DROP TABLE pending_completions"); version = 4 }
+        database.close()
+        database = WorkoutDatabase(context, name)
+        val store = StudioDatabase(database)
+        store.finish(draft("private"), 60_000)
+        val shared = draft("shared")
+        val id = store.finish(shared, 61_000, "connection")
+        assertEquals(id, store.finish(shared, 62_000, "connection"))
+        database.close()
+        database = WorkoutDatabase(context, name)
+        database.readableDatabase.rawQuery("""SELECT d.draft_id, w.completed_at, p.connection FROM pending_completions p
+            JOIN completed_workouts w ON w.id=p.workout_id JOIN workout_details d ON d.workout_id=w.id""", null).use {
+            assertTrue(it.moveToFirst())
+            assertEquals("shared", it.getString(0))
+            assertEquals(61_000L, it.getLong(1))
+            assertEquals("connection", it.getString(2))
+            assertFalse(it.moveToNext())
+        }
+    }
+
     @Test fun failedSetInsertRollsBackEntireCompletionAndRetainsDraftForRetry() = runBlocking {
         val store = StudioDatabase(database); val d = draft(); store.saveDraft(d)
         database.writableDatabase.execSQL("CREATE TRIGGER reject_timed BEFORE INSERT ON timed_sets BEGIN SELECT RAISE(ABORT,'test failure'); END")

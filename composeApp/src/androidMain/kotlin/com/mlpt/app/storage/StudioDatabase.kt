@@ -10,6 +10,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun createStudioTables(db: SQLiteDatabase) {
+    db.execSQL("""CREATE TABLE IF NOT EXISTS pending_completions (
+        workout_id INTEGER PRIMARY KEY REFERENCES completed_workouts(id) ON DELETE CASCADE,
+        connection TEXT NOT NULL)""")
     db.execSQL("CREATE TABLE IF NOT EXISTS saved_routines (id TEXT PRIMARY KEY NOT NULL, document TEXT NOT NULL)")
     db.execSQL("CREATE TABLE IF NOT EXISTS active_workout (slot INTEGER PRIMARY KEY CHECK(slot=1), document TEXT NOT NULL)")
     db.execSQL("""CREATE TABLE IF NOT EXISTS workout_details (
@@ -96,7 +99,7 @@ class StudioDatabase(private val helper: WorkoutDatabase) : StudioStorage {
             db.delete("active_workout", "slot=1", null)
         }; Unit
     }
-    override suspend fun finish(draft: WorkoutDraft, endedAt: Long): Int = withContext(Dispatchers.IO) {
+    override suspend fun finish(draft: WorkoutDraft, endedAt: Long, reportConnection: String?): Int = withContext(Dispatchers.IO) {
         validateDraft(draft); require(draft.completedSets > 0 && endedAt >= draft.startedAt)
         val db = helper.writableDatabase
         transaction(db) {
@@ -122,6 +125,12 @@ class StudioDatabase(private val helper: WorkoutDatabase) : StudioStorage {
                 put("planned_sets", draft.totalSets); put("completed_sets", draft.completedSets)
             })
             db.delete("active_workout", "slot=1", null)
+            if (reportConnection != null) {
+                db.insertOrThrow("pending_completions", null, ContentValues().apply {
+                    put("workout_id", saved.id)
+                    put("connection", reportConnection)
+                })
+            }
             saved.id
         }
     }

@@ -14,11 +14,12 @@ import kotlinx.coroutines.flow.asStateFlow
 class TrainingApplication : Application() {
     private val database by lazy { WorkoutDatabase(this) }
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val completionReports by lazy { CompletionReports(this, database, applicationScope) }
     val preferences by lazy { TrainingPreferences(this) }
     val restTimer by lazy { RestTimer(this, applicationScope) }
     val journal by lazy { JournalDatabase(database) }
     val studio by lazy { TrainingStudio(StudioDatabase(database), applicationScope, System::currentTimeMillis,
-        { UUID.randomUUID().toString() }, { trainingRepository.refreshHistory() }) }
+        { UUID.randomUUID().toString() }, { completionReports.retry(); trainingRepository.refreshHistory() }) }
     private val mutableExport = MutableStateFlow(ExportState())
     val exportState = mutableExport.asStateFlow()
     fun exportHistory(uri: Uri) {

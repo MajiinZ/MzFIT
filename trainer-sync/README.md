@@ -8,7 +8,9 @@ MzFit stores trainer rosters, one-time invitations and assigned routines in SQLi
 2. Add a client by nickname, select **Copy invitation code**, and share the full code privately with the intended client. Select a routine and choose **Send to Android**.
 3. On Android, install the pilot APK and open **Train → Trainer pilot inbox**. Paste the full invitation into the app and accept it. The inbox loads assignments when opened. Use **Refresh assignments** while the inbox is open, and tap a routine to review and save it.
 
-The pilot sends the client nickname and assigned routine, including any notes in the routine, to the hosted service. Android workout history and camera data stay outside trainer sync. The Android pilot is distributed separately as an APK.
+The pilot sends the client nickname and assigned routine, including any notes in the routine, to the hosted service. On Android, open the inbox once after upgrading to refresh assignment links. Finish a saved assigned workout and select **Share finish time with my trainer** before saving. If offline, MzFit queues the report with the workout and retries while the app is running or on its next launch. Disconnecting drops unsent reports. The service receives the assignment ID, session ID and finish timestamp. Detailed sets, workout notes and camera data stay local.
+
+On Windows, select the client in **Sync roster** and choose **Refresh roster** to see the latest shared finish time and total reported sessions per assignment. Repeating an assigned workout adds a session. Retrying the same report counts it once. Deploy the updated sync service and update both pilot apps to use this feature. The Android pilot is distributed separately as an APK.
 
 ### Deploy and maintain
 
@@ -42,6 +44,8 @@ Keep the trainer token private. Treat invitations as credentials and send only t
 | POST /clients/{id}/invite | Owning trainer bearer token | Replaces unused invitation codes for this client |
 | POST /clients/{id}/routines | Owning trainer bearer token | Portable MzFit routine JSON |
 | POST /invitations/accept | Recipient with invite | JSON object with invite. Returns the client token. |
+| GET /clients/{id}/routines | Owning trainer bearer token | Assignment titles, shared completion counts and latest finish times |
+| POST /routines/{id}/completions | Assigned client bearer token | Session UUID and finish time in epoch milliseconds |
 | GET /routines | Client bearer token | Returns that client’s assignments and portable routine JSON |
 
 The integration test verifies trainer and client isolation, role separation, replacement and single-use invitation codes, and assignment retries without duplicates.

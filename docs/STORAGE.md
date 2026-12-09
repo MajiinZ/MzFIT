@@ -2,7 +2,7 @@
 
 ## Android database
 
-Android stores application data in app-private `training.db`, currently at **schema version 4**. `WorkoutDatabase` uses SQLite with write-ahead logging and foreign-key enforcement. Database work runs off the main thread. Upgrades from schemas 1–3 preserve existing records; unsupported versions fail rather than falling back to destructive recreation.
+Android stores application data in app-private `training.db`, currently at **schema version 5**. `WorkoutDatabase` uses SQLite with write-ahead logging and foreign-key enforcement. Database work runs off the main thread. Upgrades from schemas 1–4 preserve existing records; unsupported versions fail rather than falling back to destructive recreation.
 
 | Tables | Data |
 | --- | --- |

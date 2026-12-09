@@ -155,9 +155,22 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
     state.notice?.let { Text(it, color = PerformanceBlue) }
     state.draft?.let { draft ->
         LiveWorkout(draft, state, app, onFinish = { finish = true }, onDiscard = { discard = true })
+        val connection = if (finish) app.completionReports.connectionFor(draft.plan.id) else null
+        var share by rememberSaveable(draft.id, finish) { mutableStateOf(false) }
         if (finish) AlertDialog(onDismissRequest = { finish = false }, title = { Text("Finish this workout?") },
-            text = { Text("${draft.completedSets} of ${draft.totalSets} sets will be saved. Unchecked sets won’t count toward your progress.") },
-            confirmButton = { TextButton(onClick = { finish = false; app.studio.finish() }) { Text("Save completed sets") } }, dismissButton = { TextButton(onClick = { finish = false }) { Text("Keep training") } })
+            text = {
+                Column {
+                    Text("${draft.completedSets} of ${draft.totalSets} sets will be saved. Unchecked sets won’t count toward your progress.")
+                    if (connection != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = share, onCheckedChange = { share = it })
+                            Text("Share finish time with my trainer")
+                        }
+                        Text("Only this assignment and its finish time are reported. Offline reports retry when MzFit is open.")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { finish = false; app.studio.finish(if (share) connection else null) }) { Text("Save completed sets") } }, dismissButton = { TextButton(onClick = { finish = false }) { Text("Keep training") } })
         if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard this workout?") }, text = { Text("This removes the active draft and its sets. Completed workout history stays saved.") },
             confirmButton = { TextButton(onClick = { discard = false; app.studio.discard(); app.restTimer.reset() }) { Text("Discard draft") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep training") } })
         return

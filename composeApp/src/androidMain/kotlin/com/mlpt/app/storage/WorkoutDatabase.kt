@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Versioned, app-private SQLite store. Callers run these methods on an IO dispatcher. */
-class WorkoutDatabase(context: Context, name: String = "training.db") : SQLiteOpenHelper(context, name, null, 4) {
+class WorkoutDatabase(context: Context, name: String = "training.db") : SQLiteOpenHelper(context, name, null, 5) {
     init { setWriteAheadLoggingEnabled(true) }
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
@@ -45,7 +45,7 @@ class WorkoutDatabase(context: Context, name: String = "training.db") : SQLiteOp
         createStudioTables(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..3 && newVersion == 4) { "Unsupported database upgrade. Existing data has been preserved." }
+        check(oldVersion in 1..4 && newVersion == 5) { "Unsupported database upgrade. Existing data has been preserved." }
         if (oldVersion < 2) createPoseTables(db)
         if (oldVersion < 3) createJournalTables(db)
         createStudioTables(db)

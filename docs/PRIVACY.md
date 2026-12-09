@@ -1,10 +1,10 @@
 # MzFit privacy policy
 
-Updated December 7, 2026 · Version 0.9.3
+Updated December 8, 2026 · Trainer pilot
 
 ## Your training data
 
-MzFit is developed by Zak Falkenbach. Your profile name, goals, preferences, routines, workout drafts, completed sets, loads, notes and pose-session measurements are stored in app-private storage on your device. MzFit does not operate an account service or upload your workout history to a developer server.
+MzFit is developed by Zak Falkenbach. Your profile name, goals, preferences, routines, workout drafts, completed sets, loads, notes and pose-session measurements are stored in app-private storage on your device. In the optional trainer pilot, the sync service stores the client nickname and assigned routines. When finishing an assigned workout, you can share its finish time with your trainer. The service receives the assignment ID, a workout identifier to prevent duplicate reports, and the finish time. Logged sets, workout journal notes and camera data stay outside trainer sync. Disconnecting stops pending reports. Reports already delivered remain on the service.
 
 ## Camera and pose coaching
 
@@ -24,6 +24,6 @@ MzFit supports general fitness and is not a medical device. It does not diagnose
 
 ## Support and policy updates
 
-Contact the developer through the MzFit GitHub issue tracker linked below. Issues are public: do not post workout exports, camera images or sensitive health information. This policy applies to MzFit 0.9.3 and will be updated when data practices change. Updated December 7, 2026.
+Contact the developer through the MzFit GitHub issue tracker linked below. Issues are public: do not post workout exports, camera images or sensitive health information. This policy applies to MzFit and the trainer pilot and will be updated when data practices change. Updated December 8, 2026.
 
 [Google ML Kit disclosures](https://developers.google.com/ml-kit/android-data-disclosure) · [Google privacy policy](https://policies.google.com/privacy) · [MzFit support](https://github.com/MajiinZ/MzFIT/issues)
