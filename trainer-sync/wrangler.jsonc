@@ -1,0 +1,12 @@
+{
+  "name": "mzfit-trainer-sync",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "SYNC", "class_name": "TrainerSync" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TrainerSync"] }]
+}
