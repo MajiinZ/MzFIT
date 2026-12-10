@@ -186,6 +186,7 @@ private fun ConnectedTrainerSyncPanel(plans: List<WorkoutPlan>, access: TrainerS
     var name by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var invitation by remember { mutableStateOf<String?>(null) }
+    var inviteQr by remember { mutableStateOf<Pair<String, TrainerSyncAccess>?>(null) }
     var progressByClient by remember { mutableStateOf(emptyMap<String, List<AssignmentProgress>?>()) }
     var checkedAt by remember { mutableLongStateOf(0L) }
     var batchPlan by remember { mutableStateOf<WorkoutPlan?>(null) }
@@ -279,7 +280,7 @@ private fun ConnectedTrainerSyncPanel(plans: List<WorkoutPlan>, access: TrainerS
                         selectedId = client.id
                         invitation = code
                         name = ""
-                        status = "Client added. Copy the invitation code to connect their Android app."
+                        status = "Client added. Show the invite QR or copy the code to connect their Android app."
                     }
                 }) { Text("Add sync client") }
                 TextButton(onClick = ::refresh, enabled = !busy) { Text("Refresh roster") }
@@ -299,6 +300,9 @@ private fun ConnectedTrainerSyncPanel(plans: List<WorkoutPlan>, access: TrainerS
                     }
                 }) { Text("Generate new invitation") }
                 invitation?.let { code ->
+                    Button(enabled = !busy, onClick = {
+                        inviteQr = client.name to TrainerSyncAccess(access.origin, code)
+                    }) { Text("Show invite QR") }
                     OutlinedButton(enabled = !busy, onClick = {
                         try {
                             val invitationCode = TrainerSyncAccess(access.origin, code).code()
@@ -312,6 +316,7 @@ private fun ConnectedTrainerSyncPanel(plans: List<WorkoutPlan>, access: TrainerS
             }
         }
     }
+    inviteQr?.let { (name, invite) -> TrainerInviteQrDialog(name, invite) { inviteQr = null } }
     if (clients.isNotEmpty()) {
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

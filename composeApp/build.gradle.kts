@@ -33,6 +33,7 @@ kotlin {
             implementation(project(":feature:training"))
         }
         androidMain.dependencies {
+            implementation(libs.zxing.core)
             implementation(libs.activity.compose)
             implementation("androidx.core:core-splashscreen:1.0.1")
             implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
@@ -49,6 +50,7 @@ kotlin {
         }
         val desktopMain by getting
         desktopMain.dependencies {
+            implementation(libs.zxing.core)
             implementation(compose.desktop.currentOs)
             implementation(libs.coroutines.swing)
             implementation("org.json:json:20240303")

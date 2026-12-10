@@ -203,6 +203,8 @@ internal fun TrainerPilotInboxButton(
     var opened by remember { mutableStateOf(false) }
     var confirmDisconnect by remember { mutableStateOf(false) }
     var invitation by remember { mutableStateOf("") }
+    var scanInvite by remember { mutableStateOf(false) }
+    var scannedInvite by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { opened = true; inbox.loadAndRefresh() }, enabled = enabled) { Text("Trainer pilot inbox") }
     if (opened) AlertDialog(
         onDismissRequest = { if (!busy) opened = false },
@@ -210,12 +212,14 @@ internal fun TrainerPilotInboxButton(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (access == null) {
-                    Text("Paste the full one-time invitation code from your trainer.")
+                    Text("Scan your trainer’s QR or paste their one-time invitation code.")
                     Text("Start workouts from your trainer and choose what to share when you finish. Private workout notes and camera data stay on your phone.",
                         style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(invitation, { invitation = it.trim().take(320) },
+                    OutlinedButton(enabled = state.loaded && !busy, onClick = { scanInvite = true }) { Text("Scan invite") }
+                    OutlinedTextField(invitation, { invitation = it.trim().take(320); scannedInvite = false },
                         modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Invitation code") },
                         visualTransformation = PasswordVisualTransformation(), enabled = !busy)
+                    if (scannedInvite) Text("Invite scanned. Tap Accept invitation to connect.")
                     val parsed = parseTrainerSyncCode(invitation, allowLocal = true)
                     Button(enabled = state.loaded && !busy && parsed != null, onClick = {
                         parsed?.let(inbox::accept)
@@ -256,6 +260,14 @@ internal fun TrainerPilotInboxButton(
         },
         confirmButton = { TextButton(enabled = !busy, onClick = { opened = false }) { Text("Done") } },
     )
+    if (opened && access == null && scanInvite) TrainerInviteScanner(
+        onScan = { invite ->
+            invitation = invite.code()
+            scannedInvite = true
+            scanInvite = false
+        },
+        onClose = { scanInvite = false },
+    )
     if (confirmDisconnect) AlertDialog(
         onDismissRequest = { confirmDisconnect = false },
         title = { Text("Disconnect trainer?") },
@@ -264,6 +276,7 @@ internal fun TrainerPilotInboxButton(
             TextButton(onClick = {
                 inbox.disconnect()?.let(app.completionReports::forget)
                 invitation = ""
+                scannedInvite = false
                 confirmDisconnect = false
             }) { Text("Disconnect") }
         },

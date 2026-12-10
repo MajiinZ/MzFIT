@@ -5,8 +5,8 @@ MzFit stores trainer rosters, one-time invitations and assigned routines in SQLi
 ## Hosted pilot
 
 1. On Windows, extract the pilot ZIP and open `MzFit.exe` from the extracted folder. Go to **Trainers → Sync roster** and paste your private trainer access code. MzFit asks for this code when you reopen the app.
-2. Add a client by nickname, select **Copy invitation code**, and share the full code privately with the intended client. Select a routine and choose **Send to Android**.
-3. On Android, install the pilot APK and open **Train → Trainer pilot inbox**. Paste the full invitation into the app and accept it. The inbox loads assignments when opened. Use **Refresh assignments** while the inbox is open, and tap a routine to review and save it.
+2. Add a client by nickname. Select **Show invite QR** for an in-person invite or **Copy invitation code** to share it privately. Select a routine and choose **Send to Android**.
+3. On Android, install the pilot APK and open **Train → Trainer pilot inbox**. Select **Scan invite** and point the camera at the Windows QR, or paste the invitation code. Select **Accept invitation** to connect. The inbox loads assignments when opened. Use **Start workout** to train or **Review & save** to keep a copy.
 
 The pilot sends the client nickname and assigned routine, including any notes in the routine, to the hosted service. On Android, finish an assigned workout and select **Share finish time with my trainer** before saving. If offline, MzFit queues the report with the workout and retries while the app is running or on its next launch. Disconnecting drops unsent reports. A finish-time report includes the assignment ID, session ID and finish timestamp. Private workout notes and camera data stay local.
 
