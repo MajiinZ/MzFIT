@@ -1,6 +1,7 @@
 package com.mlpt.app
 
 import android.os.Bundle
+import android.content.pm.ApplicationInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -17,7 +18,9 @@ import java.time.format.FormatStyle
 class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
-        (application as TrainingApplication).completionReports.retry()
+        val app = application as TrainingApplication
+        app.completionReports.retry()
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) app.trainerAssignments.loadAndRefresh()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,7 +44,8 @@ class MainActivity : ComponentActivity() {
                 progressContent = { StudioProgress(it, app) },
                 startWorkout = { id ->
                     if (app.studio.state.value.draft == null) {
-                        val plan = app.studio.state.value.routines.find { it.plan.id == id }?.plan
+                        val plan = app.trainerAssignments.state.value.routines.find { it.plan.id == id }?.plan
+                            ?: app.studio.state.value.routines.find { it.plan.id == id }?.plan
                             ?: app.trainingRepository.state.value.plans.find { it.id == id }
                         if (plan != null) app.studio.start(plan, preferences.pounds)
                     }

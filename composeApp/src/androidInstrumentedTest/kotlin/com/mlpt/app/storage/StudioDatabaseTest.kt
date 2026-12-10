@@ -48,7 +48,11 @@ class StudioDatabaseTest {
         assertEquals(1, export.getJSONArray("completed_workouts").length())
     }
     @Test fun optedInCompletionSurvivesReopenAndRetriesDoNotDuplicateIt() = runBlocking {
-        database.writableDatabase.apply { execSQL("DROP TABLE pending_completions"); version = 4 }
+        database.writableDatabase.apply {
+            execSQL("DROP TABLE pending_completion_recaps")
+            execSQL("DROP TABLE pending_completions")
+            version = 4
+        }
         database.close()
         database = WorkoutDatabase(context, name)
         val store = StudioDatabase(database)
@@ -66,6 +70,36 @@ class StudioDatabaseTest {
             assertEquals("connection", it.getString(2))
             assertFalse(it.moveToNext())
         }
+    }
+
+    @Test fun recapMigrationPreservesQueuedFinishesAndOnlyQueuesSelectedWorkoutDetails() = runBlocking {
+        val original = StudioDatabase(database)
+        val previous = original.finish(draft("old-finish"), 59_000, "connection")
+        database.writableDatabase.apply { execSQL("DROP TABLE pending_completion_recaps"); version = 5 }
+        database.close()
+        database = WorkoutDatabase(context, name)
+        val store = StudioDatabase(database)
+        val shared = store.finish(draft("shared-recap"), 60_000, "connection", "The rack was taken.")
+        assertEquals(shared, store.finish(draft("shared-recap"), 62_000, "connection", "Duplicate"))
+        store.finish(draft("unshared"), 63_000)
+        database.readableDatabase.rawQuery("""SELECT p.workout_id, r.document FROM pending_completions p
+            LEFT JOIN pending_completion_recaps r ON r.workout_id=p.workout_id ORDER BY p.workout_id""", null).use {
+            assertTrue(it.moveToNext())
+            assertEquals(previous, it.getInt(0))
+            assertTrue(it.isNull(1))
+            assertTrue(it.moveToNext())
+            assertEquals(shared, it.getInt(0))
+            val recap = JSONObject(it.getString(1))
+            assertEquals("The rack was taken.", recap.getString("note"))
+            assertEquals(2, recap.getJSONArray("exercises").length())
+            val sets = recap.getJSONArray("exercises").getJSONObject(0).getJSONArray("sets")
+            assertEquals(8, sets.getJSONObject(0).getInt("reps"))
+            assertEquals(50.0, sets.getJSONObject(0).getDouble("weightKg"), .000001)
+            assertFalse(it.moveToNext())
+        }
+        assertEquals("Felt strong", JournalDatabase(database).load(shared).notes)
+        database.writableDatabase.delete("pending_completions", "workout_id=?", arrayOf(shared.toString()))
+        database.readableDatabase.rawQuery("SELECT 1 FROM pending_completion_recaps", null).use { assertFalse(it.moveToFirst()) }
     }
 
     @Test fun failedSetInsertRollsBackEntireCompletionAndRetainsDraftForRetry() = runBlocking {

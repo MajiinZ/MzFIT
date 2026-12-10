@@ -32,7 +32,7 @@ interface StudioStorage {
     suspend fun saveDraft(draft: WorkoutDraft)
     suspend fun discardDraft(id: String)
     /** Completion, actual sets, notes, idempotency marker and draft removal must commit together. */
-    suspend fun finish(draft: WorkoutDraft, endedAt: Long, reportConnection: String? = null): Int
+    suspend fun finish(draft: WorkoutDraft, endedAt: Long, reportConnection: String? = null, recapNote: String? = null): Int
 }
 
 fun exerciseKey(name: String) = name.trim().lowercase().split(Regex("\\s+")).joinToString(" ")
@@ -175,14 +175,14 @@ class TrainingStudio(private val storage: StudioStorage, private val scope: Coro
     fun removeSet(exercise: Int, index: Int) = edit { draft -> draft.copy(exercises = draft.exercises.mapIndexed { i, e ->
         if (i != exercise || e.sets.size <= 1) e else e.copy(sets = e.sets.filterIndexed { j, _ -> j != index })
     }) }
-    fun finish(reportConnection: String? = null) {
+    fun finish(reportConnection: String? = null, recapNote: String? = null) {
         val current = mutable.value
         if (current.busy || current.draft?.completedSets == null || current.draft.completedSets == 0) return
         mutable.value = current.copy(busy = true, error = null)
         scope.launch { lock.withLock {
             try {
                 val draft = mutable.value.draft ?: return@withLock
-                val id = storage.finish(draft, clock().coerceAtLeast(draft.startedAt), reportConnection)
+                val id = storage.finish(draft, clock().coerceAtLeast(draft.startedAt), reportConnection, recapNote)
                 // Clear a successfully committed draft even if a subsequent history read fails.
                 mutable.value = mutable.value.copy(draft = null, unsaved = false, draftSaving = false, lastCompletedWorkoutId = id, notice = "Workout #$id saved. ${draft.completedSets} completed sets recorded.")
                 onFinished()

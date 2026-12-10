@@ -63,4 +63,24 @@ test('a trainer can assign a routine and only the invited client can retrieve it
   assert.equal(inbox.length,1);
   assert.equal(inbox[0].routine.routine.plan.title,'Gym day');
   assert.deepEqual(inbox[0].routine.routine.days,[]);
+
+  const recapPath = '/clients/' + ada.id + '/recaps';
+  assert.deepEqual((await call(recapPath, trainer)).body, []);
+  const recapSession = '44444444-0000-4000-8000-333333333333';
+  const recap = { note: 'The rack was taken.', exercises: [
+    { name: 'Squat', sets: [{ reps: 8, weightKg: 35 }, { reps: 6 }] },
+    { name: 'Plank', sets: [{ seconds: 30 }] },
+  ] };
+  const report = { session: recapSession, finished: Date.now(), recap };
+  assert.equal((await call(reports, beaLogin.body.token, report)).status, 404);
+  assert.equal((await call(reports, adaLogin.body.token, {
+    ...report, recap: { ...recap, exercises: [{ name: 'Bad', sets: [{ reps: 5, weightKg: -1 }] }] },
+  })).status, 400);
+  assert.deepEqual((await call(recapPath, trainer)).body, []);
+  assert.deepEqual((await call(reports, adaLogin.body.token, report)).body, { received: true, recapReceived: true });
+  assert.equal((await call(reports, adaLogin.body.token, { ...report, recap: { ...recap, note: 'Duplicate' } })).status, 200);
+  assert.deepEqual((await call(recapPath, trainer)).body, [{ title: 'Gym day', finished: report.finished, recap }]);
+  assert.equal((await call(recapPath, other)).status, 404);
+  assert.equal((await call(recapPath, adaLogin.body.token)).status, 401);
+  assert.deepEqual((await call(route, trainer)).body, [{ title:'Gym day', latest:report.finished, total:3 }]);
 });

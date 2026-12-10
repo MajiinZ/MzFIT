@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +58,7 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
 
 @Composable fun StudioHome(training: TrainingState, app: TrainingApplication, onBrowse: () -> Unit, onStart: (String) -> Unit) {
     val studio by app.studio.state.collectAsState()
+    val inbox by app.trainerAssignments.state.collectAsState()
     var planner by rememberSaveable { mutableStateOf(false) }
     var suggested by remember { mutableStateOf<SavedRoutine?>(null) }
     val prefs by app.preferences.state.collectAsState()
@@ -71,10 +74,17 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
         }
         Surface(color = SoftBlue, shape = RoundedCornerShape(18.dp)) { Text("ON DEVICE", Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.labelSmall, color = PerformanceBlue) }
     }
-    val plan = studio.draft?.plan ?: scheduled.firstOrNull()?.plan ?: studio.routines.firstOrNull()?.plan ?: training.plans.first()
+    val completedPlans = remember(training.sessions) { training.sessions.map { it.planId }.toSet() }
+    val assigned = inbox.routines.firstOrNull { it.plan.id !in completedPlans }?.plan
+    val plan = studio.draft?.plan ?: assigned ?: scheduled.firstOrNull()?.plan ?: studio.routines.firstOrNull()?.plan ?: training.plans.first()
     Surface(color = BrandNavy, contentColor = CardSurface, shape = RoundedCornerShape(28.dp)) {
         Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(BrandNavy, HeroAccent))).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(if (studio.draft != null) "PICK UP WHERE YOU LEFT OFF" else if (scheduled.isNotEmpty()) "ON YOUR SCHEDULE TODAY" else "YOUR NEXT WORKOUT", color = BrandLime, style = MaterialTheme.typography.labelLarge)
+            Text(when {
+                studio.draft != null -> "PICK UP WHERE YOU LEFT OFF"
+                assigned != null -> "NEXT FROM YOUR TRAINER"
+                scheduled.isNotEmpty() -> "ON YOUR SCHEDULE TODAY"
+                else -> "YOUR NEXT WORKOUT"
+            }, color = BrandLime, style = MaterialTheme.typography.labelLarge)
             Text(plan.title, style = MaterialTheme.typography.displaySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("${plan.minutes} min", "${plan.exercises.size} exercises", "${plan.exercises.sumOf { it.sets }} sets").forEach { metric ->
@@ -83,7 +93,12 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
                     }
                 }
             }
-            Text(if (studio.draft != null) "${studio.draft!!.completedSets} of ${studio.draft!!.totalSets} sets logged. Your draft is saved on this phone." else "A little stronger, one session at a time.", color = CardSurface.copy(alpha = .8f))
+            val draft = studio.draft
+            Text(when {
+                draft != null -> "${draft.completedSets} of ${draft.totalSets} sets logged. Your draft is saved on this phone."
+                assigned != null -> "Downloaded for offline use."
+                else -> "A little stronger, one session at a time."
+            }, color = CardSurface.copy(alpha = .8f))
             Button(onClick = { onStart(plan.id) }, enabled = studio.ready && !studio.busy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandLime, contentColor = BrandNavy)) { Text(if (studio.draft != null) "Resume workout →" else "Start workout →", fontWeight = FontWeight.Bold) }
@@ -156,21 +171,38 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
     state.draft?.let { draft ->
         LiveWorkout(draft, state, app, onFinish = { finish = true }, onDiscard = { discard = true })
         val connection = if (finish) app.completionReports.connectionFor(draft.plan.id) else null
+        val inbox by app.trainerAssignments.state.collectAsState()
         var share by rememberSaveable(draft.id, finish) { mutableStateOf(false) }
+        var shareRecap by rememberSaveable(draft.id, finish) { mutableStateOf(false) }
+        var recapNote by rememberSaveable(draft.id, finish) { mutableStateOf("") }
+        val includeRecap = share && inbox.recaps && shareRecap
         if (finish) AlertDialog(onDismissRequest = { finish = false }, title = { Text("Finish this workout?") },
             text = {
-                Column {
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${draft.completedSets} of ${draft.totalSets} sets will be saved. Unchecked sets won’t count toward your progress.")
                     if (connection != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = share, onCheckedChange = { share = it })
+                            Checkbox(checked = share, onCheckedChange = { share = it; if (!it) shareRecap = false })
                             Text("Share finish time with my trainer")
                         }
-                        Text("Only this assignment and its finish time are reported. Offline reports retry when MzFit is open.")
+                        if (share && inbox.recaps) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = shareRecap, onCheckedChange = { shareRecap = it })
+                                Text("Include sets, reps and weights")
+                            }
+                            if (shareRecap) OutlinedTextField(recapNote, { recapNote = it.take(500) },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("Note for your trainer (optional)") }, maxLines = 3)
+                        }
+                        Text(if (includeRecap) "Your trainer gets the finish time, logged sets and the note above. Your private workout notes stay on this phone."
+                            else "Only the assignment and finish time are shared if you opt in.")
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { finish = false; app.studio.finish(if (share) connection else null) }) { Text("Save completed sets") } }, dismissButton = { TextButton(onClick = { finish = false }) { Text("Keep training") } })
+            confirmButton = { TextButton(onClick = {
+                app.studio.finish(if (share) connection else null, recapNote.takeIf { includeRecap && connection != null })
+                finish = false
+            }) { Text("Save completed sets") } }, dismissButton = { TextButton(onClick = { finish = false }) { Text("Keep training") } })
         if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard this workout?") }, text = { Text("This removes the active draft and its sets. Completed workout history stays saved.") },
             confirmButton = { TextButton(onClick = { discard = false; app.studio.discard(); app.restTimer.reset() }) { Text("Discard draft") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep training") } })
         return
@@ -180,7 +212,11 @@ internal fun loadText(kg: Double, pounds: Boolean) = "${amountText(kg * if (poun
         Button(onClick = { editor = SavedRoutine(WorkoutPlan(java.util.UUID.randomUUID().toString(), "", "Strength", 45, "", emptyList())) }, enabled = !state.busy) { Text("+ Create routine") }
         OutlinedButton(onClick = onMuscles) { Text("Muscle map & guides") }
         ImportRoutineButton(enabled = !state.busy, onImported = { editor = it })
-        TrainerPilotInboxButton(enabled = !state.busy, reviewRoutine = { editor = it })
+        TrainerPilotInboxButton(
+            enabled = !state.busy,
+            startWorkout = { plan -> app.studio.start(plan, prefs.pounds) },
+            reviewRoutine = { editor = it },
+        )
     }
     StudioCard {
         Text("Not sure where to start?", style = MaterialTheme.typography.titleLarge)

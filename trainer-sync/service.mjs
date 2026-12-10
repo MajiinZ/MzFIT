@@ -4,9 +4,9 @@ import { Buffer } from 'node:buffer';
 export const digest = token => createHash('sha256').update(token).digest('hex');
 export const newToken = () => randomBytes(32).toString('base64url');
 const inviteLifetime = 7 * 24 * 60 * 60 * 1000;
-const json = (status, body) => Response.json(body, {
+const json = (status, body, headers = {}) => Response.json(body, {
   status,
-  headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+  headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
 });
 
 class RequestError extends Error {
@@ -14,6 +14,28 @@ class RequestError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+function validateRecap(recap) {
+  const invalid = () => new RequestError(400, 'Invalid workout recap.');
+  if (typeof recap?.note !== 'string' || recap.note.length > 500 ||
+      !Array.isArray(recap.exercises) || recap.exercises.length < 1 || recap.exercises.length > 30) throw invalid();
+  let count = 0;
+  const exercises = recap.exercises.map(exercise => {
+    if (typeof exercise?.name !== 'string' || !exercise.name.trim() || exercise.name.length > 120 ||
+        !Array.isArray(exercise.sets) || exercise.sets.length < 1 || exercise.sets.length > 100) throw invalid();
+    count += exercise.sets.length;
+    if (count > 500) throw invalid();
+    const sets = exercise.sets.map(set => {
+      if (Number.isInteger(set?.seconds) && set.seconds >= 1 && set.seconds <= 86400 &&
+          set.reps === undefined && set.weightKg === undefined) return { seconds: set.seconds };
+      if (!Number.isInteger(set?.reps) || set.reps < 1 || set.reps > 999 || set.seconds !== undefined ||
+          (set.weightKg !== undefined && (!Number.isFinite(set.weightKg) || set.weightKg < 0 || set.weightKg > 2000))) throw invalid();
+      return set.weightKg === undefined ? { reps: set.reps } : { reps: set.reps, weightKg: set.weightKg };
+    });
+    return { name: exercise.name.trim(), sets };
+  });
+  return { note: recap.note.trim(), exercises };
 }
 
 export function createSync(db, hostedAccounts = null) {
@@ -44,6 +66,11 @@ export function createSync(db, hostedAccounts = null) {
     CREATE TABLE IF NOT EXISTS completions (
       assignment TEXT NOT NULL REFERENCES routines(id), session TEXT NOT NULL,
       finished INTEGER NOT NULL, PRIMARY KEY(assignment, session)
+    );
+    CREATE TABLE IF NOT EXISTS completion_recaps (
+      assignment TEXT NOT NULL, session TEXT NOT NULL, document TEXT NOT NULL,
+      PRIMARY KEY(assignment, session),
+      FOREIGN KEY(assignment, session) REFERENCES completions(assignment, session) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS clients_by_trainer ON clients(trainer);
     CREATE INDEX IF NOT EXISTS invites_by_client ON invitations(client);
@@ -181,14 +208,31 @@ export function createSync(db, hostedAccounts = null) {
         if (!db.prepare('SELECT id FROM routines WHERE id = ? AND client = ?').get(id, client)) {
           throw new RequestError(404, 'Assignment unavailable.');
         }
-        const { session, finished } = await readBody(req) ?? {};
+        const { session, finished, recap } = await readBody(req) ?? {};
         if (typeof session !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(session) ||
             !Number.isSafeInteger(finished) || finished <= 0 || finished > 8640000000000000) {
           throw new RequestError(400, 'Invalid workout completion.');
         }
-        db.prepare('INSERT INTO completions (assignment, session, finished) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
-          .run(id, session, finished);
-        return json(200, { received: true });
+        const document = recap === undefined ? null : JSON.stringify(validateRecap(recap));
+        transaction(() => {
+          db.prepare('INSERT INTO completions (assignment, session, finished) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+            .run(id, session, finished);
+          if (document !== null) db.prepare('INSERT INTO completion_recaps VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+            .run(id, session, document);
+        });
+        return json(200, document === null ? { received: true } : { received: true, recapReceived: true });
+      }
+      const recaps = /^\/clients\/([a-f0-9-]{36})\/recaps$/.exec(path);
+      if (req.method === 'GET' && recaps) {
+        const trainer = requireActor('trainers', req);
+        if (!db.prepare('SELECT id FROM clients WHERE id = ? AND trainer = ?').get(recaps[1], trainer)) {
+          throw new RequestError(404, 'Client unavailable.');
+        }
+        const rows = db.prepare(`SELECT json_extract(r.body, '$.routine.plan.title') AS title, c.finished, cr.document
+          FROM routines r JOIN completions c ON c.assignment = r.id
+          JOIN completion_recaps cr ON cr.assignment = c.assignment AND cr.session = c.session
+          WHERE r.client = ? ORDER BY c.finished DESC, c.session LIMIT 5`).all(recaps[1]);
+        return json(200, rows.map(({ title, finished, document }) => ({ title, finished, recap: JSON.parse(document) })));
       }
       if (req.method === 'GET' && assignment) {
         const trainer = requireActor('trainers', req);
@@ -204,7 +248,7 @@ export function createSync(db, hostedAccounts = null) {
       if (req.method === 'GET' && path === '/routines') {
         const client = requireActor('clients', req);
         return json(200, db.prepare('SELECT id, body, created FROM routines WHERE client = ? ORDER BY created DESC, id').all(client)
-          .map(({ id, body, created }) => ({ id, routine: JSON.parse(body), created })));
+          .map(({ id, body, created }) => ({ id, routine: JSON.parse(body), created })), { 'X-MzFit-Workout-Recaps': '1' });
       }
       return json(404, { error: 'Route unavailable.' });
     } catch (error) {

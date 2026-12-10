@@ -58,12 +58,16 @@ internal class CompletionReports(context: Context, private val database: Workout
     private fun flush(access: TrainerSyncAccess) {
         val db = database.writableDatabase
         val connection = connectionId(access)
-        db.rawQuery("""SELECT w.id, w.plan_id, w.completed_at, d.draft_id FROM pending_completions p
+        db.rawQuery("""SELECT w.id, w.plan_id, w.completed_at, d.draft_id, r.document FROM pending_completions p
             JOIN completed_workouts w ON w.id=p.workout_id JOIN workout_details d ON d.workout_id=w.id
+            LEFT JOIN pending_completion_recaps r ON r.workout_id=p.workout_id
             WHERE p.connection=? ORDER BY w.id""", arrayOf(connection)).use { rows ->
             while (rows.moveToNext() && active() == access) {
                 val payload = JSONObject().put("session", rows.getString(3)).put("finished", rows.getLong(2))
-                pilotRequest(access.origin, "/routines/${rows.getString(1)}/completions", access.credential, payload)
+                val recap = if (rows.isNull(4)) null else JSONObject(rows.getString(4))
+                if (recap != null) payload.put("recap", recap)
+                val result = pilotRequest(access.origin, "/routines/${rows.getString(1)}/completions", access.credential, payload)
+                if (recap != null) check(JSONObject(result).optBoolean("recapReceived")) { "Recap was not acknowledged" }
                 db.delete("pending_completions", "workout_id=? AND connection=?", arrayOf(rows.getString(0), connection))
             }
         }

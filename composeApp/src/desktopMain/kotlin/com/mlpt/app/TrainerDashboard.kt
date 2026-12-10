@@ -58,12 +58,53 @@ internal fun TrainerDashboard(
     syncAccess: TrainerSyncAccess?,
     onSyncAccess: (TrainerSyncAccess?) -> Unit,
 ) {
-    var showSync by remember { mutableStateOf(true) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = showSync, onClick = { showSync = true }, label = { Text("Sync roster") })
-        FilterChip(selected = !showSync, onClick = { showSync = false }, label = { Text("Local roster") })
+    var tab by remember { mutableStateOf("Sync roster") }
+    val store = remember { TrainerTemplateStore(Path.of(System.getProperty("user.home"), ".mzfit", "trainer-templates")) }
+    val scope = rememberCoroutineScope()
+    var templates by remember { mutableStateOf(emptyList<WorkoutPlan>()) }
+    var ready by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<WorkoutPlan?>(null) }
+    LaunchedEffect(store) {
+        try {
+            templates = withContext(Dispatchers.IO) { store.load() }
+            ready = true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            error = "Couldn’t open your workout templates."
+        }
     }
-    if (showSync) TrainerSyncPanel(plans, syncAccess, onSyncAccess) else LocalTrainerDashboard(plans, parent)
+    fun save(plan: WorkoutPlan) {
+        if (busy || !ready) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { store.save(plan) }
+                templates = (templates.filterNot { it.id == plan.id } + plan).sortedBy { it.title.lowercase() }
+                editing = null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "Couldn’t save this template. Your edits are still here."
+            } finally {
+                busy = false
+            }
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Sync roster", "Local roster", "Templates").forEach { name ->
+            FilterChip(selected = tab == name, onClick = { tab = name }, enabled = !busy, label = { Text(name) })
+        }
+    }
+    when (tab) {
+        "Sync roster" -> TrainerSyncPanel(templates + plans, syncAccess, onSyncAccess)
+        "Local roster" -> LocalTrainerDashboard(templates + plans, parent)
+        "Templates" -> TrainerTemplates(templates, plans, ready, busy, error, editing,
+            onEdit = { editing = it; if (ready) error = null }, onSave = ::save)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

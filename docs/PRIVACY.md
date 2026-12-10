@@ -4,7 +4,7 @@ Updated December 8, 2026 · Trainer pilot
 
 ## Your training data
 
-MzFit is developed by Zak Falkenbach. Your profile name, goals, preferences, routines, workout drafts, completed sets, loads, notes and pose-session measurements are stored in app-private storage on your device. In the optional trainer pilot, the sync service stores the client nickname and assigned routines. When finishing an assigned workout, you can share its finish time with your trainer. The service receives the assignment ID, a workout identifier to prevent duplicate reports, and the finish time. Logged sets, workout journal notes and camera data stay outside trainer sync. Disconnecting stops pending reports. Reports already delivered remain on the service.
+MzFit is developed by Zak Falkenbach. Your profile name, goals, preferences, routines, workout drafts, completed sets, loads, notes and pose-session measurements are stored in app-private storage on your device. In the optional trainer pilot, the sync service stores the client nickname and assigned routines. Downloaded assignments are kept on your phone for offline use. When finishing an assigned workout, you can share its finish time with your trainer. The service receives the assignment ID, a workout identifier to prevent duplicate reports, and the finish time. With a compatible sync service, you can also opt in to sharing logged sets, reps, loads or timed sets, and a separate note. Private workout journal notes and camera data stay outside trainer sync. Disconnecting clears downloads and stops pending reports. Reports already delivered remain on the service.
 
 ## Camera and pose coaching
 

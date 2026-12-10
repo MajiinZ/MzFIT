@@ -15,6 +15,7 @@ class TrainingApplication : Application() {
     private val database by lazy { WorkoutDatabase(this) }
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val completionReports by lazy { CompletionReports(this, database, applicationScope) }
+    internal val trainerAssignments by lazy { TrainerAssignments(this, applicationScope) }
     val preferences by lazy { TrainingPreferences(this) }
     val restTimer by lazy { RestTimer(this, applicationScope) }
     val journal by lazy { JournalDatabase(database) }

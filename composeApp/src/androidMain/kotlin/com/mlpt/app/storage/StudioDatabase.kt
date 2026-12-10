@@ -13,6 +13,9 @@ internal fun createStudioTables(db: SQLiteDatabase) {
     db.execSQL("""CREATE TABLE IF NOT EXISTS pending_completions (
         workout_id INTEGER PRIMARY KEY REFERENCES completed_workouts(id) ON DELETE CASCADE,
         connection TEXT NOT NULL)""")
+    db.execSQL("""CREATE TABLE IF NOT EXISTS pending_completion_recaps (
+        workout_id INTEGER PRIMARY KEY REFERENCES pending_completions(workout_id) ON DELETE CASCADE,
+        document TEXT NOT NULL)""")
     db.execSQL("CREATE TABLE IF NOT EXISTS saved_routines (id TEXT PRIMARY KEY NOT NULL, document TEXT NOT NULL)")
     db.execSQL("CREATE TABLE IF NOT EXISTS active_workout (slot INTEGER PRIMARY KEY CHECK(slot=1), document TEXT NOT NULL)")
     db.execSQL("""CREATE TABLE IF NOT EXISTS workout_details (
@@ -99,8 +102,9 @@ class StudioDatabase(private val helper: WorkoutDatabase) : StudioStorage {
             db.delete("active_workout", "slot=1", null)
         }; Unit
     }
-    override suspend fun finish(draft: WorkoutDraft, endedAt: Long, reportConnection: String?): Int = withContext(Dispatchers.IO) {
+    override suspend fun finish(draft: WorkoutDraft, endedAt: Long, reportConnection: String?, recapNote: String?): Int = withContext(Dispatchers.IO) {
         validateDraft(draft); require(draft.completedSets > 0 && endedAt >= draft.startedAt)
+        require(recapNote == null || (reportConnection != null && recapNote.length <= 500))
         val db = helper.writableDatabase
         transaction(db) {
             completedId(db, draft.id)?.let { return@transaction it }
@@ -130,6 +134,29 @@ class StudioDatabase(private val helper: WorkoutDatabase) : StudioStorage {
                     put("workout_id", saved.id)
                     put("connection", reportConnection)
                 })
+                if (recapNote != null) {
+                    val exercises = JSONArray()
+                    completed.forEach { exercise ->
+                        val sets = JSONArray()
+                        exercise.sets.filter { it.complete }.forEach { set ->
+                            val logged = JSONObject()
+                            if (exercise.metric == SetMetric.Seconds) logged.put("seconds", set.amount.toInt())
+                            else {
+                                logged.put("reps", set.amount.toInt())
+                                set.load.takeUnless(String::isBlank)?.let { load ->
+                                    logged.put("weightKg", load.replace(',', '.').toDouble() / (if (draft.pounds) 2.20462262185 else 1.0))
+                                }
+                            }
+                            sets.put(logged)
+                        }
+                        exercises.put(JSONObject().put("name", exercise.prescription.name).put("sets", sets))
+                    }
+                    val recap = JSONObject().put("note", recapNote.trim()).put("exercises", exercises)
+                    db.insertOrThrow("pending_completion_recaps", null, ContentValues().apply {
+                        put("workout_id", saved.id)
+                        put("document", recap.toString())
+                    })
+                }
             }
             saved.id
         }
